@@ -64,9 +64,31 @@ export function writeTools(speaker) {
       { lead_id: leadId, sent: z.boolean() },
       run('set_deck_sent', (a, actor, by) => [a.lead_id, a.sent, actor, by])),
 
-    tool('crm_move_list', 'Move a lead to another list: influencer (Influencer management) or partnership (Partnership calls).',
-      { lead_id: leadId, list: z.enum(['influencer', 'partnership']) },
-      run('set_list', (a, actor, by) => [a.lead_id, a.list, actor, by])),
+    tool('crm_move_list', 'Move one or more leads to another list. list is a list key from the Lists section (create the list first with crm_create_list if it does not exist). Up to 300 leads at once.',
+      { lead_ids: z.array(z.string().uuid()).min(1).max(300).describe('Lead ids from find_lead or run_sql (never guess them).'), list: z.string().min(1) },
+      async (a) => {
+        try {
+          const p = await founderProfile(speaker);
+          if (!p) return err(`No founder profile found for ${speaker}.`);
+          const moved = [];
+          for (const id of a.lead_ids) moved.push((await call('set_list', [id, a.list, p.id, speaker])).lead);
+          return ok({ done: true, list: a.list, moved: moved.length, leads: moved.slice(0, 20) });
+        } catch (e) {
+          return err(e.message);
+        }
+      }),
+
+    tool('crm_create_list', 'Create a new lead list (like Influencer management or Partnership calls). Returns its key. Only when a founder asks for a new list.',
+      { name: z.string().min(2).max(60).describe('The list name as the founder said it, e.g. "Meta Ads clinics"') },
+      async (a) => {
+        try {
+          const p = await founderProfile(speaker);
+          if (!p) return err(`No founder profile found for ${speaker}.`);
+          return ok({ done: true, ...(await call('create_list', [a.name, p.id, speaker])) });
+        } catch (e) {
+          return err(e.message);
+        }
+      }),
 
     tool('crm_update_details', 'Correct a lead\'s business name, phone (E.164, e.g. +919876543210), city or website. Only pass the fields to change.',
       { lead_id: leadId, name: z.string().optional(), phone: z.string().optional(), city: z.string().optional(), website: z.string().optional() },

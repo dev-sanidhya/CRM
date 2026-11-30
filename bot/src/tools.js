@@ -150,8 +150,8 @@ export function crmTools() {
       safe(async ({ date }) => ok(await overview(date || today())))),
 
     tool('day_activity',
-      'Every event on one IST day, newest first: each call with its outcome and note, notes, leads added or edited, imports. Optional list filter ("influencer" or "partnership") and text search.',
-      { date: dateArg, list: z.enum(['influencer', 'partnership']).optional(), search: z.string().optional() },
+      'Every event on one IST day, newest first: each call with its outcome and note, notes, leads added or edited, imports. Optional list filter (a list key from the Lists section, e.g. "influencer") and text search.',
+      { date: dateArg, list: z.string().optional().describe('List key from the Lists section'), search: z.string().optional() },
       safe(async ({ date, list, search }) => {
         const d = date || today();
         const next = new Date(`${d}T00:00:00Z`); next.setUTCDate(next.getUTCDate() + 1);
@@ -168,7 +168,7 @@ export function crmTools() {
 
     tool('lead_signals',
       'Open leads ranked by how likely they are to convert (demo booked, interest, deck sent, conversations, positive notes, recency, decision maker). Returns the evidence per lead. Use for "who is hot", "who will convert", "who should we push".',
-      { list: z.enum(['influencer', 'partnership']).optional(), limit: z.number().int().min(1).max(40).optional() },
+      { list: z.string().optional().describe('List key from the Lists section'), limit: z.number().int().min(1).max(40).optional() },
       safe(async ({ list, limit }) => ok(await signals(list || null, limit || 15)))),
 
     tool('find_lead',
