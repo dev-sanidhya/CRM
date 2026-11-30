@@ -3,6 +3,7 @@ import { getCurrentUserAndProfile } from "@/lib/profile";
 import { createClient } from "@/lib/supabase/server";
 import { SheetImportRow } from "@/components/SheetImportRow";
 import { PullForm } from "./PullForm";
+import { ListManager } from "@/components/ListManager";
 import { getCategories, resolveCategory } from "@/lib/categories";
 
 export default async function SheetsPage() {
@@ -21,6 +22,14 @@ export default async function SheetsPage() {
     supabase.rpc("get_import_lead_counts"),
   ]);
 
+  let listCounts: Record<string, number> = {};
+  if (profile?.role === "founder") {
+    const results = await Promise.all(
+      categories.map((c) => supabase.from("leads").select("id", { count: "exact", head: true }).eq("category", c.key)),
+    );
+    listCounts = Object.fromEntries(categories.map((c, i) => [c.key, results[i].count ?? 0]));
+  }
+
   const counts = new Map<string, number>(((countRows as { import_id: string; n: number }[]) ?? []).map((r) => [r.import_id, Number(r.n)]));
   const isFounder = profile?.role === "founder";
 
@@ -33,6 +42,8 @@ export default async function SheetsPage() {
       </p>
 
       <PullForm categories={categories} defaultCategory={category === "all" ? "" : category} canAddList={isFounder} />
+
+      {isFounder && <ListManager lists={categories.map((c) => ({ ...c, leads: listCounts[c.key] ?? 0 }))} />}
 
       {imports && imports.length > 0 && (
         <section className="mt-8">

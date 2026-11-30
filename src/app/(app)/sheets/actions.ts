@@ -334,3 +334,12 @@ export async function createList(label: string): Promise<{ ok: true; key: string
   const row = data as { key: string; label: string };
   return { ok: true, key: row.key, label: row.label };
 }
+
+/** Founders delete a list. Its leads (if any) move to `moveTo` first; leads are never deleted. */
+export async function deleteList(key: string, moveTo: string | null): Promise<{ ok: true } | { ok: false; error: string }> {
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("delete_lead_category", { p_key: key, p_move_to: moveTo });
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
