@@ -324,3 +324,13 @@ export async function deleteSheetImport(importId: string) {
   if (error) return { ok: false as const, error: error.message };
   return { ok: true as const, deletedCount: data as number };
 }
+
+/** Founders add a new lead list (beyond Influencer management / Partnership calls). */
+export async function createList(label: string): Promise<{ ok: true; key: string; label: string } | { ok: false; error: string }> {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("create_lead_category", { p_label: label });
+  if (error) return { ok: false, error: error.message };
+  revalidatePath("/", "layout");
+  const row = data as { key: string; label: string };
+  return { ok: true, key: row.key, label: row.label };
+}

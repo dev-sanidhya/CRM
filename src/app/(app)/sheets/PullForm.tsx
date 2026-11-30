@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useRef, useState } from "react";
-import { pullSheet, pullFile, type PullResult } from "./actions";
+import { pullSheet, pullFile, createList, type PullResult } from "./actions";
 
 function ResultBanner({ state }: { state: PullResult | null }) {
   if (!state) return null;
@@ -26,7 +26,74 @@ function ResultBanner({ state }: { state: PullResult | null }) {
   );
 }
 
-export function PullForm({ categories, defaultCategory }: { categories: { key: string; label: string }[]; defaultCategory: string }) {
+function NewList({ onCreated }: { onCreated: (c: { key: string; label: string }) => void }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function save() {
+    if (!name.trim()) return;
+    setBusy(true);
+    setError("");
+    const res = await createList(name);
+    setBusy(false);
+    if (!res.ok) return setError(res.error);
+    onCreated({ key: res.key, label: res.label });
+    setName("");
+    setOpen(false);
+  }
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="rounded-xl border border-dashed border-line-strong px-4 py-3 text-left text-sm font-medium text-muted transition-colors hover:border-ink hover:text-ink"
+      >
+        + New list
+      </button>
+    );
+  }
+  return (
+    <div className="rounded-xl border border-ink p-2 sm:col-span-full">
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <input
+          autoFocus
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") { e.preventDefault(); save(); }
+            if (e.key === "Escape") setOpen(false);
+          }}
+          maxLength={60}
+          placeholder="List name, e.g. Meta Ads clinics"
+          className="min-w-0 flex-1 rounded-lg border border-line px-3 py-2 text-sm outline-none placeholder:text-faint focus:border-ink"
+        />
+        <div className="flex gap-2">
+          <button type="button" onClick={save} disabled={busy || !name.trim()} className="rounded-lg bg-ink px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
+            {busy ? "Adding..." : "Add list"}
+          </button>
+          <button type="button" onClick={() => { setOpen(false); setError(""); }} className="rounded-lg px-3 py-2 text-sm text-muted hover:text-ink">
+            Cancel
+          </button>
+        </div>
+      </div>
+      {error && <p className="mt-2 px-1 text-xs text-lost">{error}</p>}
+    </div>
+  );
+}
+
+export function PullForm({
+  categories: initialCategories,
+  defaultCategory,
+  canAddList = false,
+}: {
+  categories: { key: string; label: string }[];
+  defaultCategory: string;
+  canAddList?: boolean;
+}) {
+  const [categories, setCategories] = useState(initialCategories);
   const [category, setCategory] = useState(defaultCategory);
   const [urlState, urlAction, urlPending] = useActionState<PullResult | null, FormData>(pullSheet, null);
   const [fileState, fileAction, filePending] = useActionState<PullResult | null, FormData>(pullFile, null);
@@ -49,7 +116,7 @@ export function PullForm({ categories, defaultCategory }: { categories: { key: s
       <fieldset className="rounded-2xl border border-line bg-surface p-4">
         <legend className="sr-only">Which list are these leads for?</legend>
         <p className="mb-2 text-sm font-medium text-ink">1. Which list are these leads for?</p>
-        <div className="flex flex-col gap-2 sm:flex-row">
+        <div className="grid gap-2 sm:grid-cols-3">
           {categories.map((c) => (
             <button
               key={c.key}
@@ -57,13 +124,21 @@ export function PullForm({ categories, defaultCategory }: { categories: { key: s
               role="radio"
               aria-checked={category === c.key}
               onClick={() => setCategory(c.key)}
-              className={`flex-1 rounded-xl px-4 py-3 text-left text-sm font-medium transition-colors ${
+              className={`rounded-xl px-4 py-3 text-left text-sm font-medium transition-colors ${
                 category === c.key ? "bg-ink text-white" : "border border-line text-ink hover:border-ink"
               }`}
             >
               {c.label}
             </button>
           ))}
+          {canAddList && (
+            <NewList
+              onCreated={(c) => {
+                setCategories((prev) => [...prev, c]);
+                setCategory(c.key);
+              }}
+            />
+          )}
         </div>
         {!category && <p className="mt-2 text-xs text-amber">Pick one first, so leads never land in the wrong list.</p>}
       </fieldset>

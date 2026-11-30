@@ -32,7 +32,7 @@ export default async function SheetsPage() {
         importing the same lead twice updates it instead of making a copy. New leads show up on Today under Not called yet.
       </p>
 
-      <PullForm categories={categories} defaultCategory={category === "all" ? "" : category} />
+      <PullForm categories={categories} defaultCategory={category === "all" ? "" : category} canAddList={isFounder} />
 
       {imports && imports.length > 0 && (
         <section className="mt-8">
