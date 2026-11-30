@@ -278,14 +278,26 @@ export async function pullFile(_prev: PullResult | null, formData: FormData): Pr
     } else {
       const buffer = await file.arrayBuffer();
       const workbook = XLSX.read(buffer, { type: "array" });
-      const sheetName = workbook.SheetNames[0];
-      if (!sheetName) return { ok: false, error: "That workbook has no sheets." };
-      const worksheet = workbook.Sheets[sheetName];
-      rawRows = XLSX.utils.sheet_to_json<string[]>(worksheet, {
-        header: 1,
-        raw: false,
-        defval: "",
-      });
+      if (!workbook.SheetNames.length) return { ok: false, error: "That workbook has no sheets." };
+      // Workbooks often open with a "Read me" / notes tab before the real
+      // list, so read every visible tab and import the one that looks most
+      // like a lead list: the most rows carrying a phone number.
+      const hidden = new Set(
+        (workbook.Workbook?.Sheets ?? []).filter((s) => s.Hidden).map((s) => s.name),
+      );
+      let best: { rows: string[][]; score: number } | null = null;
+      for (const sheetName of workbook.SheetNames) {
+        if (hidden.has(sheetName)) continue;
+        const rows = XLSX.utils.sheet_to_json<string[]>(workbook.Sheets[sheetName], {
+          header: 1,
+          raw: false,
+          defval: "",
+        });
+        const phoneRows = rows.filter((r) => r.some((c) => /(?:\+?\d[\d\s().-]{8,}\d)/.test(String(c ?? "")))).length;
+        const score = phoneRows * 1000 + rows.length;
+        if (!best || score > best.score) best = { rows, score };
+      }
+      rawRows = best?.rows ?? [];
     }
   } catch (e) {
     return { ok: false, error: `Couldn't read that file: ${(e as Error).message}` };
