@@ -230,6 +230,22 @@ async function importRows(
   };
 }
 
+// Workbooks often open with a "Read me" / notes tab before the real list, so
+// read every visible tab and use the one that looks most like a lead list:
+// the most rows carrying a phone number.
+function leadTabRows(workbook: XLSX.WorkBook): string[][] {
+  const hidden = new Set((workbook.Workbook?.Sheets ?? []).filter((s) => s.Hidden).map((s) => s.name));
+  let best: { rows: string[][]; score: number } | null = null;
+  for (const sheetName of workbook.SheetNames) {
+    if (hidden.has(sheetName)) continue;
+    const rows = XLSX.utils.sheet_to_json<string[]>(workbook.Sheets[sheetName], { header: 1, raw: false, defval: "" });
+    const phoneRows = rows.filter((r) => r.some((c) => /(?:\+?\d[\d\s().-]{8,}\d)/.test(String(c ?? "")))).length;
+    const score = phoneRows * 1000 + rows.length;
+    if (!best || score > best.score) best = { rows, score };
+  }
+  return best?.rows ?? [];
+}
+
 export async function pullSheet(_prev: PullResult | null, formData: FormData): Promise<PullResult> {
   const url = String(formData.get("url") ?? "").trim();
   if (!url) return { ok: false, error: "Paste a sheet link first." };
@@ -242,7 +258,10 @@ export async function pullSheet(_prev: PullResult | null, formData: FormData): P
     return { ok: false, error: (e as Error).message };
   }
 
-  const exportUrl = buildExportUrl(sheetId, gid);
+  // A link to one tab (#gid=...) imports that tab. A link to the whole file
+  // downloads every tab and picks the lead list, so a "Read me" first tab
+  // doesn't hide the leads.
+  const exportUrl = gid ? buildExportUrl(sheetId, gid) : `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=xlsx`;
   const res = await fetch(exportUrl);
   if (!res.ok) {
     return {
@@ -250,8 +269,14 @@ export async function pullSheet(_prev: PullResult | null, formData: FormData): P
       error: `Couldn't read that sheet (${res.status}). Make sure it's shared as "anyone with the link can view".`,
     };
   }
-  const csvText = await res.text();
-  const rawRows = Papa.parse<string[]>(csvText, { skipEmptyLines: true }).data;
+  let rawRows: string[][];
+  try {
+    rawRows = gid
+      ? Papa.parse<string[]>(await res.text(), { skipEmptyLines: true }).data
+      : leadTabRows(XLSX.read(await res.arrayBuffer(), { type: "array" }));
+  } catch (e) {
+    return { ok: false, error: `Couldn't read that sheet: ${(e as Error).message}` };
+  }
 
   return importRows(rawRows, url, gid, String(formData.get("category") ?? "influencer"));
 }
@@ -279,25 +304,7 @@ export async function pullFile(_prev: PullResult | null, formData: FormData): Pr
       const buffer = await file.arrayBuffer();
       const workbook = XLSX.read(buffer, { type: "array" });
       if (!workbook.SheetNames.length) return { ok: false, error: "That workbook has no sheets." };
-      // Workbooks often open with a "Read me" / notes tab before the real
-      // list, so read every visible tab and import the one that looks most
-      // like a lead list: the most rows carrying a phone number.
-      const hidden = new Set(
-        (workbook.Workbook?.Sheets ?? []).filter((s) => s.Hidden).map((s) => s.name),
-      );
-      let best: { rows: string[][]; score: number } | null = null;
-      for (const sheetName of workbook.SheetNames) {
-        if (hidden.has(sheetName)) continue;
-        const rows = XLSX.utils.sheet_to_json<string[]>(workbook.Sheets[sheetName], {
-          header: 1,
-          raw: false,
-          defval: "",
-        });
-        const phoneRows = rows.filter((r) => r.some((c) => /(?:\+?\d[\d\s().-]{8,}\d)/.test(String(c ?? "")))).length;
-        const score = phoneRows * 1000 + rows.length;
-        if (!best || score > best.score) best = { rows, score };
-      }
-      rawRows = best?.rows ?? [];
+      rawRows = leadTabRows(workbook);
     }
   } catch (e) {
     return { ok: false, error: `Couldn't read that file: ${(e as Error).message}` };
