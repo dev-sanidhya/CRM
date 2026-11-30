@@ -90,6 +90,18 @@ export function writeTools(speaker) {
         }
       }),
 
+    tool('crm_delete_list', 'Delete a lead list. Only after the founder confirmed. If the list still has leads, move_to is required: those leads (and its imports) move there first. Leads are never deleted.',
+      { list: z.string().min(1).describe('Key of the list to delete'), move_to: z.string().optional().describe('Key of the list its leads move to') },
+      async (a) => {
+        try {
+          const p = await founderProfile(speaker);
+          if (!p) return err(`No founder profile found for ${speaker}.`);
+          return ok({ done: true, ...(await call('delete_list', [a.list, a.move_to || null, p.id, speaker])) });
+        } catch (e) {
+          return err(e.message);
+        }
+      }),
+
     tool('crm_update_details', 'Correct a lead\'s business name, phone (E.164, e.g. +919876543210), city or website. Only pass the fields to change.',
       { lead_id: leadId, name: z.string().optional(), phone: z.string().optional(), city: z.string().optional(), website: z.string().optional() },
       run('update_details', (a, actor, by) => [a.lead_id, a.name || null, a.phone || null, a.city || null, a.website || null, actor, by])),
