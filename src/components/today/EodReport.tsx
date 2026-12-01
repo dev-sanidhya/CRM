@@ -38,7 +38,7 @@ export function EodReport({
       `Conversations: ${stats.connected}`,
       `Decks / details sent: ${decksToday.length || stats.decks || 0}`,
       ...decksToday.map((c) => `  ${c.business_name}${c.city ? `, ${c.city}` : ""}: follow up ${c.next_at ? formatWhen(c.next_at) : "not set"}`),
-      `Demos booked: ${bookedToday.length || stats.demos}`,
+      `Reviews booked: ${bookedToday.length || stats.demos}`,
       ...bookedToday.map((c) => `  ${c.business_name}${c.city ? `, ${c.city}` : ""}: ${c.next_at ? formatWhen(c.next_at) : "time not set"}`),
       `Follow-ups done: ${stats.follow_ups_done}`,
       `Due tomorrow: ${stats.due_tomorrow}`,
@@ -53,12 +53,12 @@ export function EodReport({
         const spoke = mine.filter((x) => isConnected(x.outcome as Outcome) || x.outcome === "connected").length;
         const decks = mine.filter((x) => x.outcome === "details_sent").length;
         const demosN = mine.filter((x) => x.outcome === "demo_booked").length;
-        lines.push(`  ${c.label}: ${mine.length} dials, ${spoke} spoke, ${decks} decks, ${demosN} demos`);
+        lines.push(`  ${c.label}: ${mine.length} dials, ${spoke} spoke, ${decks} decks, ${demosN} reviews`);
       }
     }
     const upcoming = demos.filter((d) => !bookedToday.some((b) => b.lead_id === d.lead_id));
     if (upcoming.length) {
-      lines.push(``, `Upcoming demos:`);
+      lines.push(``, `Upcoming reviews:`);
       upcoming.slice(0, 6).forEach((d) => lines.push(`  ${d.business_name}: ${formatWhen(d.due_at)}`));
     }
     if (extra.trim()) lines.push(``, `Notes: ${extra.trim()}`);

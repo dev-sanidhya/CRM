@@ -87,14 +87,14 @@ export default async function TeamPage() {
               <dl className="grid grid-cols-3 gap-y-3 text-sm">
                 <Metric label="Spoke today" value={s.connected} />
                 <Metric label="Decks sent today" value={s.decks ?? 0} />
-                <Metric label="Demos today" value={s.demos} />
+                <Metric label="Reviews today" value={s.demos} />
                 <Metric label="Follow-ups done" value={s.follow_ups_done} />
                 <Metric label="Dials this week" value={s.week_dials} />
                 <Metric label="Connect rate (week)" value={`${connectRate}%`} />
                 <Metric label="Overdue" value={s.overdue} warn={s.overdue > 0} />
                 <Metric label="Due tomorrow" value={s.due_tomorrow} />
                 <Metric label="All-time dials" value={s.all_time_dials} />
-                <Metric label="All-time demos" value={s.all_time_demos} />
+                <Metric label="All-time reviews" value={s.all_time_demos} />
                 <Metric label="Decks this week" value={s.week_decks ?? 0} />
                 <Metric label="Deck follow-ups open" value={s.decks_open ?? 0} />
               </dl>
@@ -134,7 +134,7 @@ export default async function TeamPage() {
 
         <div className="min-w-0 space-y-4">
           <section className="rounded-2xl border border-line bg-surface p-5">
-            <h2 className="mb-3 text-[15px] font-semibold text-ink">Upcoming demos</h2>
+            <h2 className="mb-3 text-[15px] font-semibold text-ink">Upcoming reviews</h2>
             {!demos || demos.length === 0 ? (
               <p className="text-sm text-faint">None booked.</p>
             ) : (
@@ -148,7 +148,7 @@ export default async function TeamPage() {
                         {lead?.business_name}
                       </Link>
                       <p className="text-muted">{[lead?.city, lead?.phone].filter(Boolean).join(", ")}</p>
-                      {d.note && d.note !== "Demo booked" && <p className="text-faint">{d.note}</p>}
+                      {d.note && d.note !== "Demo booked" && d.note !== "Review booked" && <p className="text-faint">{d.note}</p>}
                     </li>
                   );
                 })}
@@ -212,7 +212,7 @@ function CategoryBreakdown({ data }: { data: Record<string, CategoryStat> | null
             <th className="py-1 pl-3 text-right font-normal">Dials</th>
             <th className="py-1 pl-3 text-right font-normal">Spoke</th>
             <th className="py-1 pl-3 text-right font-normal">Decks</th>
-            <th className="py-1 pl-3 text-right font-normal">Demos</th>
+            <th className="py-1 pl-3 text-right font-normal">Reviews</th>
             <th className="py-1 pl-3 text-right font-normal">Open</th>
           </tr>
         </thead>

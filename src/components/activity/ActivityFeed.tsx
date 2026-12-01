@@ -214,7 +214,7 @@ export function ActivityFeed({
                 {d.summary.demos > 0 && (
                   <>
                     {", "}
-                    <span className="font-medium tabular-nums text-demo">{d.summary.demos}</span> demos
+                    <span className="font-medium tabular-nums text-demo">{d.summary.demos}</span> reviews
                   </>
                 )}
                 {", "}

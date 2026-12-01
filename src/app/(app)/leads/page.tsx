@@ -5,7 +5,7 @@ import { StagePill } from "@/components/StagePill";
 import { LeadSearch } from "@/components/LeadSearch";
 import { CategoryTabs } from "@/components/CategoryTabs";
 import { getCategories, resolveCategory } from "@/lib/categories";
-import { outcomeLabel, outcomeTone } from "@/lib/outcomes";
+import { outcomeLabel, outcomeTone, reviewOutcomeLabel } from "@/lib/outcomes";
 import { formatAgo } from "@/lib/time";
 import type { Stage } from "@/lib/stages";
 
@@ -16,18 +16,21 @@ const VIEWS = [
   { key: "deck", label: "Deck sent" },
   { key: "called", label: "Called" },
   { key: "fresh", label: "Not called" },
-  { key: "demos", label: "Demos" },
+  { key: "demos", label: "Reviews" },
   { key: "closed", label: "Closed" },
   { key: "all", label: "All" },
 ] as const;
 type View = (typeof VIEWS)[number]["key"];
 
+/** Team size filter (minimum people) and sort, the main qualifier. */
+const TEAM_MINS = [5, 10, 25, 50];
+
 export default async function LeadsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; page?: string; view?: string; cat?: string }>;
+  searchParams: Promise<{ q?: string; page?: string; view?: string; cat?: string; team?: string; sort?: string }>;
 }) {
-  const [{ q = "", page: pageParam, view: viewParam, cat }, { profile }, categories] = await Promise.all([
+  const [{ q = "", page: pageParam, view: viewParam, cat, team: teamParam, sort: sortParam }, { profile }, categories] = await Promise.all([
     searchParams,
     getCurrentUserAndProfile(),
     getCategories(),
@@ -37,12 +40,14 @@ export default async function LeadsPage({
   const page = Math.max(1, parseInt(pageParam ?? "1", 10) || 1);
   const view: View = (VIEWS.find((v) => v.key === viewParam)?.key ?? "open") as View;
   const from = (page - 1) * PAGE_SIZE;
+  const teamMin = TEAM_MINS.includes(Number(teamParam)) ? Number(teamParam) : 0;
+  const sortTeam = sortParam === "team";
   const isFounder = profile?.role === "founder";
   const supabase = await createClient();
 
   let query = supabase
     .from("leads")
-    .select("id, business_name, phone, city, stage, attempt_count, last_called_at, last_outcome, last_note, details_sent_at, category, profiles:assigned_to(name)", {
+    .select("id, business_name, phone, city, stage, attempt_count, last_called_at, last_outcome, last_note, details_sent_at, category, team_size, review_outcome, profiles:assigned_to(name)", {
       count: "estimated",
     })
     .range(from, from + PAGE_SIZE - 1);
@@ -55,8 +60,11 @@ export default async function LeadsPage({
   if (view === "deck") query = query.not("details_sent_at", "is", null);
   if (view === "closed") query = query.or("closed_at.not.is.null,stage.in.(won,lost)");
 
-  query =
-    view === "deck"
+  if (teamMin) query = query.gte("team_size", teamMin);
+
+  query = sortTeam
+    ? query.order("team_size", { ascending: false, nullsFirst: false })
+    : view === "deck"
       ? query.order("details_sent_at", { ascending: false })
       : view === "called" || view === "closed"
       ? query.order("last_called_at", { ascending: false, nullsFirst: false })
@@ -76,11 +84,13 @@ export default async function LeadsPage({
   const total = count ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
-  const qs = (p: number, v: View = view) => {
+  const qs = (p: number, v: View = view, t: number = teamMin, st: boolean = sortTeam) => {
     const params = new URLSearchParams();
     if (q) params.set("q", q);
     if (v !== "open") params.set("view", v);
     if (category !== "all") params.set("cat", category);
+    if (t) params.set("team", String(t));
+    if (st) params.set("sort", "team");
     if (p > 1) params.set("page", String(p));
     const s = params.toString();
     return s ? `?${s}` : "";
@@ -117,6 +127,25 @@ export default async function LeadsPage({
         ))}
       </nav>
 
+      <div className="-mx-1 mb-3 flex flex-wrap items-center gap-1 px-1 text-sm">
+        <span className="mr-1 text-xs text-faint">Team size</span>
+        {[0, ...TEAM_MINS].map((t) => (
+          <Link
+            key={t}
+            href={`/leads${qs(1, view, t)}`}
+            className={`rounded-lg px-2.5 py-1 text-xs font-medium ${t === teamMin ? "bg-ink text-white" : "border border-line bg-surface text-muted hover:border-ink hover:text-ink"}`}
+          >
+            {t ? `${t}+` : "Any"}
+          </Link>
+        ))}
+        <Link
+          href={`/leads${qs(1, view, teamMin, !sortTeam)}`}
+          className={`ml-2 rounded-lg px-2.5 py-1 text-xs font-medium ${sortTeam ? "bg-ink text-white" : "border border-line bg-surface text-muted hover:border-ink hover:text-ink"}`}
+        >
+          {sortTeam ? "Largest team first" : "Sort by team size"}
+        </Link>
+      </div>
+
       {!leads || leads.length === 0 ? (
         <div className="rounded-2xl border border-line bg-surface p-10 text-center text-sm text-muted">
           {q ? "No leads match that search." : "Nothing here yet. Import a sheet to get started."}
@@ -147,6 +176,16 @@ export default async function LeadsPage({
                   <span className="justify-self-end md:justify-self-start">
                     <span className="flex flex-wrap items-center gap-1">
                       <StagePill stage={lead.stage as Stage} />
+                      {lead.review_outcome && (
+                        <span className={`rounded-md px-1.5 py-0.5 text-xs font-medium ${lead.review_outcome === "fit" ? "bg-call-soft text-call" : lead.review_outcome === "no_show" ? "bg-amber-soft text-amber" : "bg-lost-soft text-lost"}`}>
+                          {reviewOutcomeLabel(lead.review_outcome)}
+                        </span>
+                      )}
+                      {lead.team_size != null && (
+                        <span className="rounded-md bg-sunken px-1.5 py-0.5 text-xs font-medium tabular-nums text-ink" title="Team size">
+                          {lead.team_size} ppl
+                        </span>
+                      )}
                       {lead.details_sent_at && (
                         <span className="rounded-md bg-deck-soft px-1.5 py-0.5 text-xs font-medium text-deck" title={`Deck sent ${formatAgo(lead.details_sent_at)}`}>
                           Deck

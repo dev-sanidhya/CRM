@@ -63,7 +63,7 @@ export function DialMeter({ called, stats }: { called: CalledRow[]; stats: DaySt
         <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
           <Stat label="spoke" value={stats.connected} tone="text-call" />
           <Stat label="decks sent" value={stats.decks ?? 0} tone="text-deck" />
-          <Stat label="demos" value={stats.demos} tone="text-demo" />
+          <Stat label="reviews" value={stats.demos} tone="text-demo" />
           <Stat label="follow-ups done" value={stats.follow_ups_done} />
           <Stat label="this week" value={stats.week_dials} />
         </div>
