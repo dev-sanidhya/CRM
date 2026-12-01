@@ -94,7 +94,7 @@ function typingLoop(chatId) {
   return () => clearInterval(t);
 }
 
-const help = (username, inGroup) => `I'm Jas, the Aperture CRM analyst. ${inGroup ? `In this group, mention me (@${username}) or reply to one of my messages. Voice notes work too: reply to me or say "Jas".` : 'Just ask, by text or voice note.'} For example:
+const help = (username, inGroup) => `I'm Jas, the Aperture CRM analyst. ${inGroup ? `In this group, mention me (@${username}) or reply to one of my messages. Voice notes work too: reply to me or say "Jas".` : 'Just ask, by text or voice note. To import leads, paste a Google Sheet link or send the .xlsx/.csv file.'} For example:
 - How did today go?
 - Who are the hottest leads right now?
 - What happened with StoryBizz?
@@ -214,6 +214,12 @@ export async function handleUpdate(update) {
     text = `${typed || 'Listen to this voice note and act on it.'}\n[Voice note from ${from}, transcribed]: ${heard}`;
   } else if (heard) {
     text = typed ? `${typed}\n[Voice note, transcribed]: ${heard}` : heard;
+  }
+  // Spreadsheets sent in chat (or the one being replied to): hand the agent a reference it can import.
+  const sheetDoc = [msg.document, quoted?.document].find((d) => d && /\.(xlsx|xls|csv)$/i.test(d.file_name || ''));
+  if (sheetDoc && (mayAnswer || msg.document)) {
+    if (inGroup && !mentioned && !repliedToMe && !quoted?.document) return;
+    text = `${text || 'Import this sheet into the CRM.'}\n[Spreadsheet attached: ${sheetDoc.file_name}, source "telegram:${sheetDoc.file_id}|${sheetDoc.file_name}"]`;
   }
   if (cmd !== 'report' && !text) return send(chat.id, 'Yes Sir? Ask me anything about the CRM.', replyTo);
 

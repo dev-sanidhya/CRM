@@ -4,6 +4,7 @@
 import { z } from 'zod';
 import { tool } from '@anthropic-ai/claude-agent-sdk';
 import { sql } from './db.js';
+import { prepare, importSheet } from './sheetImport.js';
 
 const ok = (o) => ({ content: [{ type: 'text', text: typeof o === 'string' ? o : JSON.stringify(o) }] });
 const err = (m) => ({ content: [{ type: 'text', text: `ERROR: ${m}` }], isError: true });
@@ -97,6 +98,28 @@ export function writeTools(speaker) {
           const p = await founderProfile(speaker);
           if (!p) return err(`No founder profile found for ${speaker}.`);
           return ok({ done: true, ...(await call('delete_list', [a.list, a.move_to || null, p.id, speaker])) });
+        } catch (e) {
+          return err(e.message);
+        }
+      }),
+
+    tool('crm_import_sheet', 'Import a lead sheet into the CRM: a Google Sheets link, or a file sent in Telegram (source "telegram:<file_id>|<name>" as given in the message). Always run with preview true first, report the summary, and ask "Shall I go ahead?"; only then run with preview false. New leads go to the caller unless assign_to names someone. Leads are matched by phone, so re-importing updates instead of duplicating. Existing leads never lose their stage, calls, notes, follow-ups or caller: only their details, extra columns and list are refreshed. The sheet\'s status column only sets the stage of NEW leads.',
+      {
+        source: z.string().min(5),
+        list: z.string().min(1).describe('List key from the Lists section the leads belong to'),
+        preview: z.boolean().describe('true = read and summarise only, writes nothing'),
+        assign_to: z.string().optional().describe('Person to give the new leads to; default the caller'),
+      },
+      async (a) => {
+        try {
+          if (a.preview) {
+            const prep = await prepare(a.source);
+            return ok({ preview: true, writes_nothing: true, list: a.list, ...prep.summary });
+          }
+          const p = await founderProfile(speaker);
+          if (!p) return err(`No founder profile found for ${speaker}.`);
+          const r = await importSheet({ source: a.source, list: a.list, assignTo: a.assign_to, actor: p.id, by: speaker });
+          return ok({ done: true, ...r, crm_link: 'https://aperturecrm.vercel.app/sheets' });
         } catch (e) {
           return err(e.message);
         }
