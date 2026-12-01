@@ -88,7 +88,7 @@ export function calendarTools() {
     tool('calendar_schedule_call',
       'Book a call or meeting on the Aperture Google Calendar and email invites to the guests. By default the guests are both founders; pass guests (founder names or emails) to invite only some. Adds a Google Meet link unless meet is false.',
       {
-        title: z.string().min(3).describe('Clear title, e.g. "Demo: StoryBizz x Aperture" or "Callback: Acme Media"'),
+        title: z.string().min(3).describe('Clear title, e.g. "Review: StoryBizz x Aperture" or "Callback: Acme Media"'),
         start: isoArg,
         duration_minutes: z.number().int().min(5).max(480).optional().describe('Default 30'),
         guests: z.array(z.string()).optional().describe('Founder names (e.g. ["Sanidhya"]) or emails. Omit for both founders.'),

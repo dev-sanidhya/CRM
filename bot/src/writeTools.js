@@ -25,6 +25,7 @@ async function call(fn, args) {
   return rows[0].r;
 }
 
+const LOSS = z.enum(['has_system', 'too_small', 'budget', 'not_now', 'agency', 'wrong_person', 'other']);
 const leadId = z.string().uuid().describe('The lead id from find_lead (never guess it).');
 
 export function writeTools(speaker) {
@@ -129,9 +130,29 @@ export function writeTools(speaker) {
       { lead_id: leadId, name: z.string().optional(), phone: z.string().optional(), city: z.string().optional(), website: z.string().optional() },
       run('update_details', (a, actor, by) => [a.lead_id, a.name || null, a.phone || null, a.city || null, a.website || null, actor, by])),
 
-    tool('crm_close_lead', 'Close a lead as lost, with the reason. Also clears its open follow-ups.',
-      { lead_id: leadId, reason: z.string().min(1) },
-      run('close_lead', (a, actor, by) => [a.lead_id, a.reason, actor, by])),
+    tool('crm_close_lead', 'Close a lead as lost. loss_reason is required (ask the founder if not clear): has_system (already has a system, nothing manual), too_small, budget, not_now, agency, wrong_person, other. Also clears its open follow-ups.',
+      { lead_id: leadId, loss_reason: LOSS, reason: z.string().optional().describe('Short note in the founder\'s words') },
+      async (a) => {
+        try {
+          const p = await founderProfile(speaker);
+          if (!p) return err(`No founder profile found for ${speaker}.`);
+          const closed = await call('close_lead', [a.lead_id, a.reason || a.loss_reason.replace(/_/g, ' '), p.id, speaker]);
+          await call('set_lead_info', [a.lead_id, null, null, null, a.loss_reason, p.id, speaker]);
+          return ok({ done: true, ...closed, loss_reason: a.loss_reason, crm_link: `https://aperturecrm.vercel.app/leads/${a.lead_id}` });
+        } catch (e) {
+          return err(e.message);
+        }
+      }),
+
+    tool('crm_set_lead_info', 'Set qualifying info on a lead, only what a founder asked: review_outcome after a review (fit, not_fit, no_show), price_heard (did they hear the Rs 30K price and still book), team_size (people on their team), loss_reason for a lost lead (has_system, too_small, budget, not_now, agency, wrong_person, other).',
+      {
+        lead_id: leadId,
+        review_outcome: z.enum(['fit', 'not_fit', 'no_show']).optional(),
+        price_heard: z.boolean().optional(),
+        team_size: z.number().int().min(1).max(100000).optional(),
+        loss_reason: LOSS.optional(),
+      },
+      run('set_lead_info', (a, actor, by) => [a.lead_id, a.review_outcome ?? null, a.price_heard ?? null, a.team_size ?? null, a.loss_reason ?? null, actor, by])),
 
     tool('crm_reopen_lead', 'Reopen a closed lead; it goes back into the caller\'s "Try again" list.',
       { lead_id: leadId, note: z.string().optional() },
