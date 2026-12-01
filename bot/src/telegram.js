@@ -4,6 +4,7 @@ import dns from 'node:dns';
 import net from 'node:net';
 import { getState, setState, saveMessage, clearMessages } from './db.js';
 import { runAgent, DIGEST_TASK } from './agent.js';
+import { sendDocument } from './docs.js';
 import { voiceOf, voiceEnabled, transcribe, MAX_VOICE_SECONDS } from './voice.js';
 
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
@@ -236,7 +237,14 @@ export async function handleUpdate(update) {
     stop();
     const reply = heard ? `Heard: "${heard.length > 300 ? `${heard.slice(0, 300)}...` : heard}"\n\n${out.text}` : out.text;
     await send(chat.id, reply, replyTo);
-    await saveMessage(chat.id, 'assistant', out.text);
+    for (const f of out.files || []) {
+      await tg('sendChatAction', { chat_id: chat.id, action: 'upload_document' }).catch(() => {});
+      await sendDocument(chat.id, f, '', replyTo).catch(async (e) => {
+        console.error('file send failed', e.message);
+        await send(chat.id, `Sorry Sir, I made ${f.name} but couldn't send it. Please ask again.`, replyTo);
+      });
+    }
+    await saveMessage(chat.id, 'assistant', `${out.text}${out.files?.length ? `\n[Sent files: ${out.files.map((f) => f.name).join(', ')}]` : ''}`);
     console.log(`answered ${person.name} in ${inGroup ? 'group' : 'private'} in ${out.ms} ms`);
   } catch (e) {
     stop();

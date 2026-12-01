@@ -7,6 +7,7 @@ import { query, createSdkMcpServer } from '@anthropic-ai/claude-agent-sdk';
 import { crmTools } from './tools.js';
 import { writeTools } from './writeTools.js';
 import { calendarTools, calendarEnabled } from './calendarTools.js';
+import { docTools } from './docTools.js';
 import { clockBlock } from './time.js';
 import { sql, recentMessages } from './db.js';
 
@@ -37,8 +38,9 @@ export const plain = (t) => String(t || '')
 
 export async function runAgent({ task, chatId = null, speaker = null, inGroup = false, everyone = [] }) {
   // Write tools only when a founder is speaking (never for the automatic daily update).
+  const outbox = []; // files made during this run, sent after the reply
   const tools = speaker
-    ? [...crmTools(), ...writeTools(speaker), ...(calendarEnabled() ? calendarTools() : [])]
+    ? [...crmTools(), ...writeTools(speaker), ...(calendarEnabled() ? calendarTools() : []), ...docTools(outbox)]
     : crmTools();
   const server = createSdkMcpServer({ name: 'crm', version: '1.0.0', tools });
   const system = [AGENT_MD, '\n\n', clockBlock(), '\n\n', await peopleBlock(),
@@ -83,7 +85,7 @@ export async function runAgent({ task, chatId = null, speaker = null, inGroup = 
   } finally {
     clearTimeout(timer);
   }
-  return { text: plain(final), ms: Date.now() - t0, cost };
+  return { text: plain(final), ms: Date.now() - t0, cost, files: outbox };
 }
 
 export const SUNDAY_TASK = 'Write this Sunday\'s update for the founders now, following the "Sunday update" section: only upcoming follow-ups, demos and important items for the coming days. Use the CRM tools (run_sql for the next days, lead_signals, day_overview for context). Reply with only the update text.';
