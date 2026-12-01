@@ -82,3 +82,42 @@ export async function deleteNote(leadId: string, activityId: string) {
   await supabase.from("activities").delete().eq("id", activityId).neq("type", "call");
   revalidatePath(`/leads/${leadId}`);
 }
+
+const LOSS_KEYS = ["has_system", "too_small", "budget", "not_now", "agency", "wrong_person", "other"];
+const REVIEW_KEYS = ["fit", "not_fit", "no_show"];
+
+/** Why a lost lead was lost (fill in or correct it later). */
+export async function setLossReason(leadId: string, formData: FormData) {
+  const v = String(formData.get("loss_reason") ?? "");
+  const supabase = await createClient();
+  await supabase.from("leads").update({ loss_reason: LOSS_KEYS.includes(v) ? v : null }).eq("id", leadId);
+  revalidatePath(`/leads/${leadId}`);
+}
+
+/** Founders set how the review went: fit, not fit or no-show. */
+export async function setReviewOutcome(leadId: string, formData: FormData) {
+  const v = String(formData.get("review_outcome") ?? "");
+  const supabase = await createClient();
+  const uid = await userId(supabase);
+  if (!uid) return;
+  const { data: me } = await supabase.from("profiles").select("role").eq("id", uid).maybeSingle();
+  if (me?.role !== "founder") return;
+  const outcome = REVIEW_KEYS.includes(v) ? v : null;
+  await supabase.from("leads").update({ review_outcome: outcome, review_outcome_at: outcome ? new Date().toISOString() : null }).eq("id", leadId);
+  revalidatePath(`/leads/${leadId}`);
+}
+
+/** Did the prospect hear the price (and still book)? */
+export async function setPriceHeard(leadId: string, formData: FormData) {
+  const v = String(formData.get("price_heard") ?? "");
+  const supabase = await createClient();
+  await supabase.from("leads").update({ price_heard: v === "yes" ? true : v === "no" ? false : null }).eq("id", leadId);
+  revalidatePath(`/leads/${leadId}`);
+}
+
+export async function setTeamSize(leadId: string, formData: FormData) {
+  const n = parseInt(String(formData.get("team_size") ?? ""), 10);
+  const supabase = await createClient();
+  await supabase.from("leads").update({ team_size: Number.isFinite(n) && n > 0 ? n : null }).eq("id", leadId);
+  revalidatePath(`/leads/${leadId}`);
+}

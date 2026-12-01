@@ -5,6 +5,8 @@ import {
   OUTCOME_META,
   OUTCOMES,
   NOTE_CHIPS,
+  LOSS_REASONS,
+  NEEDS_REASON,
   SHORT_CALL_SECONDS,
   TONE_CLASSES,
   isTypingTarget,
@@ -43,6 +45,11 @@ export type LogInput = {
   source: "typed" | "voice";
   transcript: string | null;
   sendWhatsapp: boolean;
+  /** Required for Not interested / Do not call. */
+  lossReason?: string | null;
+  /** Review booked: the prospect heard the price and still booked. */
+  priceHeard?: boolean | null;
+  teamSize?: number | null;
 };
 
 const MISS_ROW: Outcome[] = ["no_answer", "busy", "switched_off", "wrong_number"];
@@ -69,6 +76,8 @@ export function OutcomeSheet({
   const [voiceBusy, setVoiceBusy] = useState(false);
   const [voiceError, setVoiceError] = useState("");
   const [now, setNow] = useState(() => Date.now());
+  const [priceHeard, setPriceHeard] = useState(false);
+  const [teamSize, setTeamSize] = useState("");
   const noteRef = useRef<HTMLInputElement>(null);
   const speech = useSpeech();
 
@@ -91,7 +100,17 @@ export function OutcomeSheet({
   }, [step]);
   const allChips = voiceChip ? [voiceChip, ...chips] : chips;
 
+  const team = (() => {
+    const n = parseInt(teamSize, 10);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  })();
+  const isReasonStep = !!step && NEEDS_REASON.includes(step);
+
   function pick(outcome: Outcome) {
+    if (NEEDS_REASON.includes(outcome)) {
+      setStep(outcome);
+      return;
+    }
     if (!OUTCOME_META[outcome].needsTime) {
       onLog({ outcome, note: note.trim() || null, nextAt: null, source: transcript ? "voice" : "typed", transcript, sendWhatsapp: false });
       return;
@@ -109,6 +128,22 @@ export function OutcomeSheet({
       source: transcript ? "voice" : "typed",
       transcript,
       sendWhatsapp: (step === "interested" || step === "details_sent") && sendWhatsapp,
+      priceHeard: step === "demo_booked" ? priceHeard : null,
+      teamSize: team,
+    });
+  }
+
+  function saveReason(reason: string) {
+    if (!step) return;
+    onLog({
+      outcome: step,
+      note: note.trim() || null,
+      nextAt: null,
+      source: transcript ? "voice" : "typed",
+      transcript,
+      sendWhatsapp: false,
+      lossReason: reason,
+      teamSize: team,
     });
   }
 
@@ -165,6 +200,12 @@ export function OutcomeSheet({
         } else if (e.key === "n") {
           e.preventDefault();
           noteRef.current?.focus();
+        }
+      } else if (isReasonStep) {
+        const idx = parseInt(e.key, 10);
+        if (idx >= 1 && idx <= LOSS_REASONS.length) {
+          e.preventDefault();
+          saveReason(LOSS_REASONS[idx - 1].key);
         }
       } else {
         const idx = parseInt(e.key, 10);
@@ -254,14 +295,49 @@ export function OutcomeSheet({
             </>
           )}
 
-          {step && (
+          {isReasonStep && step && (
+            <>
+              <button type="button" onClick={() => setStep(null)} className="mb-3 text-sm font-medium text-muted hover:text-ink">
+                Back
+              </button>
+              <p className="mb-1 text-[15px] font-semibold text-ink">
+                {step === "dnc" ? "Why do not call?" : "Why not interested?"}
+              </p>
+              <p className="mb-3 text-xs text-muted">Pick one to save. A reason is needed to close the lead.</p>
+              <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {LOSS_REASONS.map((r, i) => (
+                  <button
+                    key={r.key}
+                    type="button"
+                    onClick={() => saveReason(r.key)}
+                    className="flex min-h-12 items-center justify-between rounded-xl bg-lost-soft px-3.5 py-2.5 text-left text-sm font-medium text-lost transition-[transform,background-color] hover:brightness-95 active:scale-[0.98]"
+                  >
+                    <span>
+                      {r.label}
+                      {r.hint && <span className="block text-[11px] font-normal opacity-70">{r.hint}</span>}
+                    </span>
+                    <kbd className="ml-2 hidden text-[11px] font-normal opacity-60 sm:inline">{i + 1}</kbd>
+                  </button>
+                ))}
+              </div>
+              <NoteField
+                note={note}
+                setNote={setNote}
+                noteRef={noteRef}
+                mic={speech.supported ? { listening: speech.listening, busy: voiceBusy, onToggle: toggleMic, live: speech.transcript } : null}
+              />
+              <TeamSizeField value={teamSize} onChange={setTeamSize} />
+            </>
+          )}
+
+          {step && !isReasonStep && (
             <>
               <button type="button" onClick={() => setStep(null)} className="mb-3 text-sm font-medium text-muted hover:text-ink">
                 Back
               </button>
               <p className="mb-3 text-[15px] font-semibold text-ink">
                 {step === "demo_booked"
-                  ? "When is the demo?"
+                  ? "When is the review?"
                   : step === "details_sent"
                     ? "When to follow up on the deck?"
                     : step === "interested"
@@ -293,6 +369,16 @@ export function OutcomeSheet({
                   mic={speech.supported ? { listening: speech.listening, busy: voiceBusy, onToggle: toggleMic, live: speech.transcript } : null}
                 />
                 {voiceError && <p className="mt-1.5 text-xs text-amber">{voiceError}</p>}
+              </div>
+
+              <div className="mb-4 flex flex-wrap items-center gap-x-5 gap-y-3">
+                <TeamSizeField value={teamSize} onChange={setTeamSize} />
+                {step === "demo_booked" && (
+                  <label className="flex items-center gap-2 text-sm text-ink">
+                    <input type="checkbox" checked={priceHeard} onChange={(e) => setPriceHeard(e.target.checked)} className="h-4 w-4 accent-[var(--demo)]" />
+                    Heard the ₹30K price and still booked
+                  </label>
+                )}
               </div>
 
               {(step === "interested" || step === "details_sent") && (
@@ -416,5 +502,22 @@ function NoteField({
       </div>
       {mic?.listening && <p className="mt-1.5 min-h-5 text-sm text-muted">{mic.live || "Listening..."}</p>}
     </div>
+  );
+}
+
+function TeamSizeField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <label className="mt-3 flex items-center gap-2 text-sm text-ink first:mt-0">
+      Team size
+      <input
+        type="number"
+        inputMode="numeric"
+        min={1}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="optional"
+        className="w-24 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-sm outline-none placeholder:text-faint focus:border-ink"
+      />
+    </label>
   );
 }

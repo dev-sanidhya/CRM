@@ -38,7 +38,7 @@ export const OUTCOME_META: Record<
   callback: { label: "Call back", short: "Callback", kind: "talk", key: "5", needsTime: true, tone: "amber" },
   interested: { label: "Interested", short: "Interested", kind: "talk", key: "6", needsTime: true, tone: "call" },
   details_sent: { label: "Deck / details sent", short: "Deck sent", kind: "talk", key: "0", needsTime: true, tone: "deck" },
-  demo_booked: { label: "Demo booked", short: "Demo booked", kind: "talk", key: "7", needsTime: true, tone: "demo" },
+  demo_booked: { label: "Review booked", short: "Review booked", kind: "talk", key: "7", needsTime: true, tone: "demo" },
   not_interested: { label: "Not interested", short: "Not interested", kind: "close", key: "8", needsTime: false, tone: "lost" },
   dnc: { label: "Do not call", short: "Do not call", kind: "close", key: "9", needsTime: false, tone: "lost" },
 };
@@ -93,4 +93,34 @@ export function isTypingTarget(target: EventTarget | null): boolean {
   if (el.tagName !== "INPUT") return false;
   const type = (el as HTMLInputElement).type;
   return !["checkbox", "radio", "button", "submit", "reset"].includes(type);
+}
+
+/** Why a lead was lost. Required for Not interested and Do not call. */
+export const LOSS_REASONS = [
+  { key: "has_system", label: "Already has a system", hint: "nothing manual" },
+  { key: "too_small", label: "Too small", hint: "" },
+  { key: "budget", label: "Budget", hint: "" },
+  { key: "not_now", label: "Not now", hint: "" },
+  { key: "agency", label: "Agency", hint: "" },
+  { key: "wrong_person", label: "Wrong person", hint: "" },
+  { key: "other", label: "Other", hint: "" },
+] as const;
+
+export type LossReason = (typeof LOSS_REASONS)[number]["key"];
+
+export function lossReasonLabel(k: string | null | undefined): string {
+  return LOSS_REASONS.find((r) => r.key === k)?.label ?? (k ? k.replace(/_/g, " ") : "");
+}
+
+/** Outcomes that need a loss reason before they can be saved. */
+export const NEEDS_REASON: Outcome[] = ["not_interested", "dnc"];
+
+export const REVIEW_OUTCOMES = [
+  { key: "fit", label: "Fit" },
+  { key: "not_fit", label: "Not fit" },
+  { key: "no_show", label: "No-show" },
+] as const;
+
+export function reviewOutcomeLabel(k: string | null | undefined): string {
+  return REVIEW_OUTCOMES.find((r) => r.key === k)?.label ?? "";
 }

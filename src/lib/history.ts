@@ -1,5 +1,6 @@
 import { STAGE_LABELS, type Stage } from "@/lib/stages";
 import { formatWhen } from "@/lib/time";
+import { lossReasonLabel, reviewOutcomeLabel } from "@/lib/outcomes";
 
 export type HistoryChanges = Record<string, [unknown, unknown]>;
 
@@ -15,6 +16,10 @@ const FIELD_LABELS: Record<string, string> = {
   details_sent_at: "Deck sent",
   closed_at: "Closed",
   closed_reason: "Closed because",
+  loss_reason: "Lost because",
+  price_heard: "Heard the price",
+  review_outcome: "Review outcome",
+  team_size: "Team size",
   extra_fields: "Sheet details",
   sheet_import_id: "Import",
 };
@@ -56,8 +61,12 @@ export function describeChanges(changes: HistoryChanges | null | undefined, name
       if (field === "stage") return STAGE_LABELS[v as Stage] ?? String(v);
       if (field === "assigned_to" || field === "category") return names[String(v)] ?? String(v);
       if (field === "closed_reason") return String(v).replace(/_/g, " ");
+      if (field === "loss_reason") return lossReasonLabel(String(v));
+      if (field === "review_outcome") return reviewOutcomeLabel(String(v));
+      if (field === "price_heard") return v === true || v === "true" ? "yes" : "no";
       return String(v);
     };
+    if (field === "review_outcome_at") continue;
     if (field === "extra_fields") {
       out.push("Sheet details updated");
     } else if (field === "sheet_import_id") {

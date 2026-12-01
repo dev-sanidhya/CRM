@@ -49,6 +49,9 @@ export function LeadCallActions({ lead }: { lead: SheetLead }) {
         p_away_seconds: c ? Math.round(((c.returnedAt ?? Date.now()) - c.startedAt) / 1000) : null,
         p_source: input.source,
         p_transcript: input.transcript,
+        p_loss_reason: input.lossReason ?? null,
+        p_price_heard: input.priceHeard ?? null,
+        p_team_size: input.teamSize ?? null,
       });
       const ms = Math.round(performance.now() - t0);
       setMessage(error ? { text: `Not saved: ${error.message}`, error: true } : { text: `${OUTCOME_META[input.outcome].label} logged in ${ms} ms` });

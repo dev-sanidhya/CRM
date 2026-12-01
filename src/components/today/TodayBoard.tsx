@@ -308,6 +308,9 @@ export function TodayBoard({
           p_away_seconds: call ? Math.round(((call.returnedAt ?? Date.now()) - call.startedAt) / 1000) : null,
           p_source: input.source,
           p_transcript: input.transcript,
+          p_loss_reason: input.lossReason ?? null,
+          p_price_heard: input.priceHeard ?? null,
+          p_team_size: input.teamSize ?? null,
         });
         if (error) throw new Error(error.message);
         return (data as { activity_id: string }).activity_id;
@@ -458,7 +461,7 @@ export function TodayBoard({
 
       {demos.length > 0 && (
         <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-surface px-4 py-2.5 text-sm">
-          <span className="font-medium text-demo">Demos</span>
+          <span className="font-medium text-demo">Reviews</span>
           {demos.slice(0, 4).map((d) => (
             <span key={d.id} className="rounded-lg bg-demo-soft px-2 py-0.5 text-demo">
               {d.business_name} {formatWhen(d.due_at)}

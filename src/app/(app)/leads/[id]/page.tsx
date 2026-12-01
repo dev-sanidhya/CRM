@@ -10,7 +10,9 @@ import { scriptLines } from "@/lib/queue";
 import { LeadCallActions } from "@/components/lead/LeadCallActions";
 import { HistoryList, type HistoryEntry } from "@/components/lead/HistoryList";
 import { AutoSubmitSelect } from "@/components/lead/AutoSubmitSelect";
-import { addNote, changeCategory, changeStage, completeReminder, reassignLead, setDeckSent } from "./actions";
+import { addNote, changeCategory, changeStage, completeReminder, reassignLead, setDeckSent, setLossReason, setPriceHeard, setReviewOutcome, setTeamSize } from "./actions";
+import { AutoSubmitNumber } from "@/components/lead/AutoSubmitNumber";
+import { LOSS_REASONS, REVIEW_OUTCOMES } from "@/lib/outcomes";
 import { getCategories } from "@/lib/categories";
 import { VersionHistory, type Version } from "@/components/lead/VersionHistory";
 
@@ -176,6 +178,42 @@ export default async function LeadDetailPage({
               defaultValue={lead.stage}
               options={STAGES.map((s) => ({ value: s, label: STAGE_LABELS[s] }))}
             />
+            {lead.stage === "lost" && (
+              <AutoSubmitSelect
+                key={`loss-${lead.loss_reason ?? ""}`}
+                action={setLossReason.bind(null, id)}
+                name="loss_reason"
+                label="Lost because"
+                defaultValue={lead.loss_reason ?? ""}
+                options={[{ value: "", label: "No reason yet" }, ...LOSS_REASONS.map((r) => ({ value: r.key, label: r.label }))]}
+              />
+            )}
+            <AutoSubmitNumber
+              key={`team-${lead.team_size ?? ""}`}
+              action={setTeamSize.bind(null, id)}
+              name="team_size"
+              label="Team size"
+              defaultValue={lead.team_size ?? null}
+              placeholder="People on their team"
+            />
+            <AutoSubmitSelect
+              key={`price-${String(lead.price_heard)}`}
+              action={setPriceHeard.bind(null, id)}
+              name="price_heard"
+              label="Heard the ₹30K price"
+              defaultValue={lead.price_heard == null ? "" : lead.price_heard ? "yes" : "no"}
+              options={[{ value: "", label: "Not asked yet" }, { value: "yes", label: "Yes, still booked" }, { value: "no", label: "No" }]}
+            />
+            {isFounder && (
+              <AutoSubmitSelect
+                key={`review-${lead.review_outcome ?? ""}`}
+                action={setReviewOutcome.bind(null, id)}
+                name="review_outcome"
+                label="Review outcome"
+                defaultValue={lead.review_outcome ?? ""}
+                options={[{ value: "", label: "Not set" }, ...REVIEW_OUTCOMES.map((r) => ({ value: r.key, label: r.label }))]}
+              />
+            )}
             {categories.length > 1 && (
               <AutoSubmitSelect
                 key={`cat-${lead.category}`}
@@ -216,7 +254,7 @@ export default async function LeadDetailPage({
                 {reminders.map((r) => (
                   <li key={r.id} className="text-sm">
                     <p className={r.kind === "demo" ? "font-medium text-demo" : "font-medium text-amber"}>
-                      {r.kind === "demo" ? "Demo" : r.kind === "callback" ? "Callback" : "Follow-up"} {formatWhen(r.due_at)}
+                      {r.kind === "demo" ? "Review" : r.kind === "callback" ? "Callback" : "Follow-up"} {formatWhen(r.due_at)}
                     </p>
                     {r.note && <p className="text-muted">{r.note}</p>}
                     <form action={completeReminder.bind(null, id, r.id)}>
