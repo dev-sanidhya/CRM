@@ -9,11 +9,13 @@ import { writeTools } from './writeTools.js';
 import { calendarTools, calendarEnabled } from './calendarTools.js';
 import { docTools } from './docTools.js';
 import { fileTools } from './files.js';
+import { researchTools } from './research.js';
 import { clockBlock } from './time.js';
 import { sql, recentMessages } from './db.js';
 
 const MODEL = process.env.BOT_MODEL || 'claude-opus-5-5';
-const TIMEOUT_MS = Number(process.env.BOT_AGENT_TIMEOUT_MS || 240000);
+const TIMEOUT_MS = Number(process.env.BOT_AGENT_TIMEOUT_MS || 600000); // research runs can take a few minutes
+const WEB = ['WebSearch', 'WebFetch'];
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const AGENT_MD = fs.readFileSync(path.join(ROOT, 'agent', 'AGENT.md'), 'utf8');
 
@@ -34,6 +36,7 @@ function conversationBlock({ speaker, inGroup, everyone }) {
 
 /** Plain text for Telegram: drop markdown the model may slip in. */
 export const plain = (t) => String(t || '')
+  .replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, '$1: $2')
   .replace(/\*\*(.+?)\*\*/gs, '$1').replace(/__(.+?)__/gs, '$1').replace(/`+/g, '')
   .replace(/^#{1,6}\s+/gm, '').replace(/^\s*[*•]\s+/gm, '- ').replace(/—/g, ' - ').replace(/–/g, '-').trim();
 
@@ -41,7 +44,7 @@ export async function runAgent({ task, chatId = null, speaker = null, inGroup = 
   // Write tools only when a founder is speaking (never for the automatic daily update).
   const outbox = []; // files made during this run, sent after the reply
   const tools = speaker
-    ? [...crmTools(), ...writeTools(speaker), ...(calendarEnabled() ? calendarTools() : []), ...docTools(outbox), ...(chatId ? fileTools(chatId) : [])]
+    ? [...crmTools(), ...writeTools(speaker), ...(calendarEnabled() ? calendarTools() : []), ...docTools(outbox), ...(chatId ? fileTools(chatId) : []), ...researchTools(speaker)]
     : crmTools();
   const server = createSdkMcpServer({ name: 'crm', version: '1.0.0', tools });
   const system = [AGENT_MD, '\n\n', clockBlock(), '\n\n', await peopleBlock(),
@@ -69,9 +72,11 @@ export async function runAgent({ task, chatId = null, speaker = null, inGroup = 
         systemPrompt: system,
         model: MODEL,
         mcpServers: { crm: server },
-        tools: [], // no built-in file/shell/web tools: CRM tools only
-        allowedTools: tools.map((t) => `mcp__crm__${t.name}`),
-        maxTurns: 30,
+        // No built-in file or shell tools. Founders also get Claude's web search and page reader
+        // (free with the Claude subscription) for lead research.
+        tools: speaker ? WEB : [],
+        allowedTools: [...tools.map((t) => `mcp__crm__${t.name}`), ...(speaker ? WEB : [])],
+        maxTurns: 80,
         persistSession: false,
         settingSources: [],
         abortController: ctrl,
