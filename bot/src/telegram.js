@@ -5,6 +5,7 @@ import net from 'node:net';
 import { getState, setState, saveMessage, clearMessages } from './db.js';
 import { runAgent, DIGEST_TASK } from './agent.js';
 import { sendDocument } from './docs.js';
+import { attachmentOf, rememberFile, fileNote } from './files.js';
 import { voiceOf, voiceEnabled, transcribe, MAX_VOICE_SECONDS } from './voice.js';
 
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
@@ -175,6 +176,10 @@ export async function handleUpdate(update) {
   if (cmd === 'help') return send(chat.id, help(bot.username, inGroup));
   if (cmd === 'reset') { await clearMessages(chat.id); return send(chat.id, 'Done, Boss. Starting fresh in this chat.'); }
 
+  // Remember every file sent here (even without a mention), so it can be read later on request.
+  const ownFile = attachmentOf(msg);
+  const ownRef = ownFile ? await rememberFile(chat.id, ownFile, person.name).catch((e) => { console.error('file remember failed', e.message); return null; }) : null;
+
   const mentioned = raw.toLowerCase().includes(`@${bot.username.toLowerCase()}`);
   const repliedToMe = msg.reply_to_message?.from?.id === bot.id;
   const replyTo = inGroup ? msg.message_id : null;
@@ -216,11 +221,19 @@ export async function handleUpdate(update) {
   } else if (heard) {
     text = typed ? `${typed}\n[Voice note, transcribed]: ${heard}` : heard;
   }
-  // Spreadsheets sent in chat (or the one being replied to): hand the agent a reference it can import.
-  const sheetDoc = [msg.document, quoted?.document].find((d) => d && /\.(xlsx|xls|csv)$/i.test(d.file_name || ''));
-  if (sheetDoc && (mayAnswer || msg.document)) {
-    if (inGroup && !mentioned && !repliedToMe && !quoted?.document) return;
-    text = `${text || 'Import this sheet into the CRM.'}\n[Spreadsheet attached: ${sheetDoc.file_name}, source "telegram:${sheetDoc.file_id}|${sheetDoc.file_name}"]`;
+  // Files sent in chat (or the one being replied to): tell the agent what it is and how to open it.
+  const quotedFile = !ownFile && quoted && !quoted.from?.is_bot ? attachmentOf(quoted) : null;
+  if (ownFile && ownRef) {
+    const isSheet = /\.(xlsx|xls|csv)$/i.test(ownFile.name);
+    if (!text) {
+      // A bare file: a sheet means "import it" (as before); anything else is just acknowledged.
+      if (!isSheet) return inGroup ? null : send(chat.id, `Got it, Sir: ${ownFile.name}. I'll keep it for reference. What should I do with it?`);
+      text = 'Import this sheet into the CRM.';
+    }
+    text = `${text}\n${fileNote(ownRef, ownFile)}`;
+  } else if (quotedFile) {
+    const ref = await rememberFile(chat.id, quotedFile, (await personFor(quoted.from?.id))?.name || quoted.from?.first_name || 'someone').catch(() => null);
+    if (ref) text = `${text || 'Read this file.'}\n[The message being replied to has a file] ${fileNote(ref, quotedFile)}`;
   }
   if (cmd !== 'report' && !text) return send(chat.id, 'Yes Sir? Ask me anything about the CRM.', replyTo);
 

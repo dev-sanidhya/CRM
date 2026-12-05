@@ -8,6 +8,7 @@ import { crmTools } from './tools.js';
 import { writeTools } from './writeTools.js';
 import { calendarTools, calendarEnabled } from './calendarTools.js';
 import { docTools } from './docTools.js';
+import { fileTools } from './files.js';
 import { clockBlock } from './time.js';
 import { sql, recentMessages } from './db.js';
 
@@ -40,7 +41,7 @@ export async function runAgent({ task, chatId = null, speaker = null, inGroup = 
   // Write tools only when a founder is speaking (never for the automatic daily update).
   const outbox = []; // files made during this run, sent after the reply
   const tools = speaker
-    ? [...crmTools(), ...writeTools(speaker), ...(calendarEnabled() ? calendarTools() : []), ...docTools(outbox)]
+    ? [...crmTools(), ...writeTools(speaker), ...(calendarEnabled() ? calendarTools() : []), ...docTools(outbox), ...(chatId ? fileTools(chatId) : [])]
     : crmTools();
   const server = createSdkMcpServer({ name: 'crm', version: '1.0.0', tools });
   const system = [AGENT_MD, '\n\n', clockBlock(), '\n\n', await peopleBlock(),
