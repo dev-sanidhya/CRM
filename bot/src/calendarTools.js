@@ -10,7 +10,7 @@ const CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || '';
 const REFRESH = process.env.GOOGLE_REFRESH_TOKEN || '';
 const CAL = encodeURIComponent(process.env.GOOGLE_CALENDAR_ID || 'primary');
 const TZ = 'Asia/Kolkata';
-const API = `https://www.googleapis.com/calendar/v3/calendars/${CAL}/events`;
+export const API = `https://www.googleapis.com/calendar/v3/calendars/${CAL}/events`;
 
 /** Founders invited by default. Format: Name:email,Name:email */
 export const guestBook = () => (process.env.CALENDAR_GUESTS || '').split(',').map((s) => s.trim()).filter(Boolean)
@@ -38,7 +38,7 @@ async function accessToken() {
   return cached.token;
 }
 
-async function gcal(method, url, body) {
+export async function gcal(method, url, body) {
   const res = await fetch(url, {
     method,
     headers: { Authorization: `Bearer ${await accessToken()}`, 'Content-Type': 'application/json' },
@@ -58,7 +58,7 @@ function when(iso) {
 }
 
 /** Turn founder names or emails into attendee emails. Empty = all founders. */
-function attendees(guests, extra) {
+export function attendees(guests, extra) {
   const book = guestBook();
   const list = guests?.length ? guests : book.map((g) => g.name);
   const out = new Map();

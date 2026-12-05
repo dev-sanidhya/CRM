@@ -7,6 +7,9 @@ import http from 'node:http';
 import { handleUpdate, startPolling, tg } from './telegram.js';
 import { sendDailyUpdate } from './digest.js';
 import { istParts } from './time.js';
+import { syncReviews } from './reviewSync.js';
+
+const HOOK_SECRET = process.env.DEMO_HOOK_SECRET || '';
 
 const PORT = Number(process.env.PORT || 3400);
 const MODE = process.env.BOT_MODE || 'polling';
@@ -38,11 +41,20 @@ const server = http.createServer(async (req, res) => {
     sendDailyUpdate().then((r) => console.log('digest', r)).catch((e) => console.error('digest failed', e));
     return;
   }
+  if (req.method === 'POST' && HOOK_SECRET && url.pathname === `/hooks/reviews/${HOOK_SECRET}`) {
+    req.resume();
+    res.writeHead(202); res.end('syncing');
+    syncReviews('db hook').catch((e) => console.error('review sync failed', e));
+    return;
+  }
   res.writeHead(404); res.end();
 });
 
 server.listen(PORT, async () => {
   console.log(`CRM bot listening on :${PORT} (${MODE})`);
+  // Reviews -> Google Calendar: once at start, then every 10 minutes as a safety net for the DB hook.
+  setTimeout(() => syncReviews('startup').catch((e) => console.error('review sync failed', e)), 5000);
+  setInterval(() => syncReviews('timer').catch((e) => console.error('review sync failed', e)), 10 * 60000);
   if (MODE === 'webhook') {
     if (process.env.PUBLIC_URL && SECRET) {
       await tg('setWebhook', { url: `${process.env.PUBLIC_URL.replace(/\/$/, '')}/telegram/${SECRET}`, allowed_updates: ['message'] })
