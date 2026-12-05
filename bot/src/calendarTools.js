@@ -93,8 +93,8 @@ export function calendarTools() {
         duration_minutes: z.number().int().min(5).max(480).optional().describe('Default 30'),
         guests: z.array(z.string()).optional().describe('Founder names (e.g. ["Sanidhya"]) or emails. Omit for both founders.'),
         extra_emails: z.array(z.string().email()).optional().describe('Anyone else to invite (e.g. the prospect). Only if a founder asked for it.'),
-        lead_id: z.string().uuid().optional().describe('CRM lead this call is about (from find_lead); adds its details and CRM link to the invite.'),
-        notes: z.string().optional().describe('Agenda or context for the description'),
+        lead_id: z.string().uuid().optional().describe('CRM lead this call is about (from find_lead); adds the company, phone and website to the invite (never internal notes).'),
+        notes: z.string().optional().describe('Agenda, only if the founder dictated one. Never CRM notes, call notes, qualifiers or internal comments.'),
         meet: z.boolean().optional(),
       },
       safe(async (a) => {
@@ -108,8 +108,6 @@ export function calendarTools() {
           if (!l) throw new Error('Lead not found');
           lines.push('', `Lead: ${l.business_name}${l.city ? `, ${l.city}` : ''}`, `Phone: ${l.phone}`);
           if (l.website) lines.push(`Website: ${l.website}`);
-          if (l.last_note) lines.push(`Last call note: ${l.last_note}`);
-          lines.push(`CRM: https://aperturecrm.vercel.app/leads/${a.lead_id}`);
         }
         lines.push('', 'Booked by Jas');
         const body = {

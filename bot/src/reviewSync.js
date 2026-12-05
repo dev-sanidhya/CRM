@@ -28,22 +28,17 @@ async function wanted() {
     order by r.lead_id, r.created_at desc`;
 }
 
+// Only meeting basics go in the invite: no call notes, qualifiers, list or CRM links (those stay internal).
 function eventBody(w) {
   const x = w.extra_fields || {};
   const contact = x['Ask for'] || x['Decision-maker'] || x['Contact'] || x['Name'] || '';
-  const role = x['Role'] || '';
+  // Roles from scraped sheets carry listing data ("Interior designer (279 Google reviews)"): keep just the role.
+  const role = String(x['Role'] || '').replace(/\s*\(\s*\d[\d,.]*\s*(google\s*)?reviews?\s*\)/gi, '').replace(/\s+/g, ' ').trim();
   const lines = [
     `Review with ${w.business_name}${w.city ? `, ${w.city}` : ''}`,
     contact ? `Contact: ${contact}${role ? ` (${role})` : ''}` : null,
     `Phone: ${w.phone}`,
     w.website ? `Website: ${w.website}` : null,
-    `Team size: ${w.team_size ?? 'not asked yet'}`,
-    `Heard the price: ${w.price_heard == null ? 'unknown' : w.price_heard ? 'yes, still booked' : 'no'}`,
-    w.list ? `List: ${w.list}` : null,
-    w.last_note ? `Last call note: ${w.last_note}` : null,
-    w.note && w.note !== 'Demo booked' && w.note !== 'Review booked' && w.note !== w.last_note ? `Booking note: ${w.note}` : null,
-    w.caller ? `Booked by: ${w.caller}` : null,
-    `CRM: https://aperturecrm.vercel.app/leads/${w.lead_id}`,
     '',
     'Booked by Jas',
   ].filter((l) => l !== null);
