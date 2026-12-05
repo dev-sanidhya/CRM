@@ -13,7 +13,7 @@ import { researchTools } from './research.js';
 import { clockBlock } from './time.js';
 import { sql, recentMessages } from './db.js';
 
-const MODEL = process.env.BOT_MODEL || 'claude-opus-5-5';
+const MODEL = process.env.BOT_MODEL || 'claude-sonnet-5-5';
 const TIMEOUT_MS = Number(process.env.BOT_AGENT_TIMEOUT_MS || 600000); // research runs can take a few minutes
 const WEB = ['WebSearch', 'WebFetch'];
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
