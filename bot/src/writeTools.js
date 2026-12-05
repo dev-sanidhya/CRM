@@ -10,7 +10,7 @@ const ok = (o) => ({ content: [{ type: 'text', text: typeof o === 'string' ? o :
 const err = (m) => ({ content: [{ type: 'text', text: `ERROR: ${m}` }], isError: true });
 
 /** The founder's CRM profile: their own if it exists, else the shared founder account. */
-async function founderProfile(name) {
+export async function founderProfile(name) {
   const rows = await sql`select id, name from profiles where role = 'founder' order by name`;
   const n = String(name || '').toLowerCase();
   const exact = rows.find((r) => r.name.toLowerCase() === n);

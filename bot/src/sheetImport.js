@@ -45,6 +45,7 @@ async function telegramFile(fileId) {
 
 /** source: a Google Sheets link, or "telegram:<file_id>|<file name>" for a file sent in chat. */
 async function readSource(source) {
+  if (source && typeof source === 'object' && source.research) return source; // rows built by web research
   const s = String(source || '').trim();
   if (s.startsWith('telegram:')) {
     const [fileId, name = 'file.xlsx'] = s.slice('telegram:'.length).split('|');
@@ -117,6 +118,10 @@ export async function prepare(source) {
   for (let i = 0; i < Math.min(HEADER_SCAN_ROWS, rows.length); i++) {
     const hit = layouts.find((l) => l.header_signature === rows[i].join('|'));
     if (hit && hit.column_mapping?.phone && hit.column_mapping?.business_name) { headerIdx = i; layout = hit; break; }
+  }
+  if (!layout && src.mapping) {
+    headerIdx = 0;
+    layout = { id: null, label: 'Web research', column_mapping: src.mapping, status_map: {}, header_signature: rows[0].join('|') };
   }
   if (!layout) {
     headerIdx = rows.findIndex((r, i) => i < HEADER_SCAN_ROWS && r.filter((c) => c.trim()).length >= 3);
@@ -194,8 +199,11 @@ export async function assignee(name) {
 }
 
 export async function importSheet({ source, list, assignTo, actor, by }) {
+  return importRows({ source, list, who: await assignee(assignTo), actor, by });
+}
+
+export async function importRows({ source, list, who, actor, by }) {
   const prep = await prepare(source);
-  const who = await assignee(assignTo);
   const [{ r }] = await sql.begin('read write', (tx) => tx`
     select botw.import_sheet(${prep.layout.header_signature}, ${prep.layout.label}, ${sql.json(prep.layout.column_mapping)},
       ${sql.json(prep.rows)}, ${prep.src.label}, ${prep.src.tab}, ${list}, ${who?.id ?? null}, ${actor}, ${by}) as r`);
