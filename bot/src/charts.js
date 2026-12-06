@@ -77,6 +77,7 @@ export async function leadTimeline(leadId) {
     left join lead_categories c on c.key = l.category left join profiles p on p.id = l.assigned_to where l.id = ${leadId}`;
   if (!lead) throw new Error('Lead not found');
   const [health] = await sql`select health from botw.lead_health where lead_id = ${leadId}`;
+  const [ins] = await sql`select cause, hint from public.lead_insights where id = ${leadId}`;
   const acts = await sql`select a.type, a.outcome, a.summary, a.answered, a.created_at, a.to_stage, a.next_at, p.name as who
     from activities a left join profiles p on p.id = a.actor where a.lead_id = ${leadId} order by a.created_at desc limit 40`;
   const rems = await sql`select kind, due_at, note, status from reminders where lead_id = ${leadId} and status <> 'done' order by due_at`;
@@ -107,8 +108,13 @@ export async function leadTimeline(leadId) {
   s += `<circle cx="${PAD + 34}" cy="${y + 32}" r="11" fill="${hc}"/>`;
   s += text(PAD + 58, y + 41, hl, { font: H1, size: 26, color: hc });
   const calls = acts.filter((a) => a.type === 'call');
-  s += text(W - PAD - 24, y + 41, `${calls.length} calls · ${calls.filter((a) => a.answered).length} spoke`, { font: MONO, size: 20, color: C.grey, anchor: 'end' });
-  y += 104;
+  s += text(W - PAD - 24, y + 41, `${calls.length} call${calls.length === 1 ? '' : 's'} · ${calls.filter((a) => a.answered).length} spoke`, { font: MONO, size: 20, color: C.grey, anchor: 'end' });
+  y += 84;
+  if (ins) {
+    s += text(PAD, y + 30, fit(ins.cause, 60), { font: H1, size: 24, color: C.ink });
+    wrap(`Next: ${ins.hint}`, 70, 2).forEach((l, i) => { s += text(PAD, y + 66 + i * 30, l, { size: 22, color: C.grey }); });
+    y += 120;
+  } else y += 20;
 
   const x0 = PAD + 190; // the vertical line
   if (!events.length && !future.length) { s += text(PAD, y + 20, 'No calls or notes yet.', { size: 28, color: C.grey }); return render(s, y + 120, `${lead.business_name} timeline`); }

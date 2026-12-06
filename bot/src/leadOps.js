@@ -51,6 +51,31 @@ export function leadReadTools() {
         } catch (e) { return err(e.message); }
       }),
 
+    tool('lead_journey',
+      'Every lead\'s journey with a plain cause and the one next thing to do (the same lines the CRM shows on each lead and on the Pipeline page). step: 1 not called, 2 called no pickup, 3 spoke, 4 interested / deck, 5 review booked, 6 review held, 7 fit, 8 won. state: active, stuck (needs action), closed, later (revisit), won, junk. Filter by lead ids, state, step or list. Use it when asked about specific leads, "what should we do with X", or to group leads by where they stopped; quote the cause and hint, and add your own judgement on top.',
+      {
+        lead_ids: z.array(z.string().uuid()).max(200).optional(),
+        state: z.enum(['active', 'stuck', 'closed', 'later', 'won', 'junk']).optional(),
+        step: z.number().int().min(1).max(8).optional(),
+        category: z.string().optional(),
+        limit: z.number().int().min(1).max(400).optional(),
+      },
+      async ({ lead_ids, state, step, category, limit = 100 }) => {
+        try {
+          const rows = await sql`
+            select i.id as lead_id, i.business_name, c.label as list, i.step, i.state, i.cause, i.hint, i.tip, i.days_silent
+            from public.lead_insights i left join lead_categories c on c.key = i.category
+            where (${lead_ids ?? null}::uuid[] is null or i.id = any(${lead_ids ?? null}::uuid[]))
+              and (${state ?? null}::text is null or i.state = ${state ?? null}::text)
+              and (${step ?? null}::int is null or i.step = ${step ?? null}::int)
+              and (${category ?? null}::text is null or i.category = ${category ?? null}::text)
+            order by i.state = 'stuck' desc, i.step desc, i.days_silent desc
+            limit ${limit}`;
+          const totals = await sql`select state, count(*)::int as n from public.lead_insights group by 1`;
+          return ok({ totals: Object.fromEntries(totals.map((t) => [t.state, t.n])), leads: rows });
+        } catch (e) { return err(e.message); }
+      }),
+
     tool('future_pitch',
       'Leads worth pitching again later: revisits that are due (revisit_at set by a founder or by you), plus lost leads that said "not now" or "budget", no-shows, and interested leads that went silent, with how long ago. Use it when asked who to pitch again, in the Sunday update, and when advising on where future revenue can come from.',
       { due_within_days: z.number().int().min(0).max(365).optional() },
