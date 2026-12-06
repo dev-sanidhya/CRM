@@ -35,6 +35,10 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   ]);
 
   const initial: QueueData = (queue.data as QueueData) ?? { rows: [], counts: { due: 0, retry: 0, new: 0, later: 0 }, called: [], demos: [] };
+  // The one next thing to do for each lead in the list (same rules as Jas).
+  const ids = initial.rows.filter((r) => r.attempt_count > 0).map((r) => r.id);
+  const { data: hintRows } = ids.length ? await supabase.from("lead_insights").select("id, hint, tone").in("id", ids) : { data: [] };
+  const hints = Object.fromEntries((hintRows ?? []).map((h) => [h.id, { hint: h.hint as string, tone: h.tone as string }]));
 
   return (
     <>
@@ -69,6 +73,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           category={category}
           categories={categories}
           initial={initial}
+          hints={hints}
           initialStats={(stats.data as DayStats) ?? EMPTY_STATS}
           callerId={callerId}
           callerName={callerName}

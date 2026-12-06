@@ -81,7 +81,9 @@ export function TodayBoard({
   isFounder,
   category,
   categories,
+  hints = {},
 }: {
+  hints?: Record<string, { hint: string; tone: string }>;
   initial: QueueData;
   initialStats: DayStats;
   callerId: string;
@@ -530,6 +532,7 @@ export function TodayBoard({
                     key={r.id}
                     row={r}
                     categoryLabel={category === "all" && categories.length > 1 ? categories.find((c) => c.key === r.category)?.label : undefined}
+                    hint={hints[r.id]}
                     selected={i === sel}
                     sod={sod}
                     now={now}
@@ -723,6 +726,7 @@ export function TodayBoard({
 function QueueItem({
   row,
   categoryLabel,
+  hint,
   selected,
   now,
   sod,
@@ -734,6 +738,7 @@ function QueueItem({
 }: {
   row: QueueRow;
   categoryLabel?: string;
+  hint?: { hint: string; tone: string };
   selected: boolean;
   now: number;
   sod: number;
@@ -788,6 +793,11 @@ function QueueItem({
           )}
           {!row.last_outcome && !due && row.city && <span className="text-faint sm:hidden">{row.city}</span>}
         </p>
+        {hint && row.attempt_count > 0 && hint.tone !== "ok" && (
+          <p className={`mt-0.5 truncate text-xs ${hint.tone === "bad" ? "text-lost" : hint.tone === "warn" ? "text-amber" : "text-muted"}`}>
+            Next: {hint.hint}
+          </p>
+        )}
       </button>
       <button type="button" onClick={onLog} className="hidden shrink-0 rounded-lg px-3 py-2 text-sm font-medium text-muted hover:bg-line hover:text-ink sm:block">
         Log
