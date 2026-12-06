@@ -1,5 +1,7 @@
-// The agent: one Claude Agent SDK run per question (or per daily update). Context = AGENT.md +
-// live clock + who is who, plus the recent Telegram conversation with this founder.
+// The agent: one Claude Agent SDK run per question (or per daily update).
+// System prompt (stable, so the prompt cache reuses it): AGENT.md + people / lists + pinned facts.
+// Prompt (changes every run): live clock + chat summary + the last few messages + the task.
+// Older history, research and files are fetched by tools only when needed (see memory.js).
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,9 +13,13 @@ import { docTools } from './docTools.js';
 import { fileTools } from './files.js';
 import { researchTools } from './research.js';
 import { clockBlock } from './time.js';
-import { sql, recentMessages } from './db.js';
+import { sql } from './db.js';
+import { memoryTools, factsBlock, chatContext, logRun, updateSummary } from './memory.js';
+import { chartTools } from './charts.js';
+import { leadReadTools, leadWriteTools } from './leadOps.js';
 
 const MODEL = process.env.BOT_MODEL || 'claude-sonnet-5-5';
+const EFFORT = process.env.BOT_EFFORT || 'high'; // a thinker: reason before answering
 const TIMEOUT_MS = Number(process.env.BOT_AGENT_TIMEOUT_MS || 600000); // research runs can take a few minutes
 const WEB = ['WebSearch', 'WebFetch'];
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -40,30 +46,33 @@ export const plain = (t) => String(t || '')
   .replace(/\*\*(.+?)\*\*/gs, '$1').replace(/__(.+?)__/gs, '$1').replace(/`+/g, '')
   .replace(/^#{1,6}\s+/gm, '').replace(/^\s*[*•]\s+/gm, '- ').replace(/—/g, ' - ').replace(/–/g, '-').trim();
 
-export async function runAgent({ task, chatId = null, speaker = null, inGroup = false, everyone = [] }) {
-  // Write tools only when a founder is speaking (never for the automatic daily update).
-  const outbox = []; // files made during this run, sent after the reply
+export async function runAgent({ task, chatId = null, speaker = null, inGroup = false, everyone = [], kind = 'chat' }) {
+  // Write tools only when a founder is speaking (never for the automatic updates).
+  const outbox = []; // files and pictures made during this run, sent after the reply
+  const read = [...crmTools(), ...leadReadTools(), ...chartTools(outbox)];
   const tools = speaker
-    ? [...crmTools(), ...writeTools(speaker), ...(calendarEnabled() ? calendarTools() : []), ...docTools(outbox), ...(chatId ? fileTools(chatId) : []), ...researchTools(speaker)]
-    : crmTools();
+    ? [...read, ...writeTools(speaker), ...leadWriteTools(speaker), ...memoryTools(speaker),
+      ...(calendarEnabled() ? calendarTools() : []), ...docTools(outbox), ...(chatId ? fileTools(chatId) : []), ...researchTools(speaker)]
+    : read;
   const server = createSdkMcpServer({ name: 'crm', version: '1.0.0', tools });
-  const system = [AGENT_MD, '\n\n', clockBlock(), '\n\n', await peopleBlock(),
-    conversationBlock({ speaker, inGroup, everyone })].join('');
+  const [people, facts] = await Promise.all([peopleBlock(), factsBlock()]);
+  const system = [AGENT_MD, '\n\n', people, '\n\n', facts, conversationBlock({ speaker, inGroup, everyone })].join('');
 
-  let history = '';
+  const parts = [clockBlock()];
   if (chatId) {
-    const rows = await recentMessages(chatId, 16);
+    const ctx = await chatContext(chatId);
+    if (ctx.summary) parts.push(`Earlier in this chat (summary):\n${ctx.summary}`);
     // Founder messages are stored as "[Name] text", so the speaker of each line is known.
-    history = rows.map((r) => (r.role === 'user' ? r.text : `[You] ${r.text}`)).join('\n');
+    if (ctx.recent) parts.push(`Recent messages (oldest first):\n${ctx.recent}`);
   }
-  const prompt = history
-    ? `Recent conversation (oldest first):\n${history}\n\n${task}`
-    : task;
+  parts.push(task);
+  const prompt = parts.join('\n\n');
 
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   let final = '';
-  let cost = null;
+  let result = null;
+  const used = {};
   const t0 = Date.now();
   try {
     for await (const m of query({
@@ -71,6 +80,7 @@ export async function runAgent({ task, chatId = null, speaker = null, inGroup = 
       options: {
         systemPrompt: system,
         model: MODEL,
+        effort: EFFORT,
         mcpServers: { crm: server },
         // No built-in file or shell tools. Founders also get Claude's web search and page reader
         // (free with the Claude subscription) for lead research.
@@ -82,18 +92,24 @@ export async function runAgent({ task, chatId = null, speaker = null, inGroup = 
         abortController: ctrl,
       },
     })) {
+      if (m.type === 'assistant') {
+        for (const b of m.message?.content || []) if (b.type === 'tool_use') { const n = b.name.replace('mcp__crm__', ''); used[n] = (used[n] || 0) + 1; }
+      }
       if (m.type === 'result') {
-        cost = m.total_cost_usd ?? null;
+        result = m;
         if (m.subtype === 'success') final = m.result || '';
         else throw new Error(`agent run ended: ${m.subtype}`);
       }
     }
   } finally {
     clearTimeout(timer);
+    const ms = Date.now() - t0;
+    logRun({ chatId, speaker, kind, model: MODEL, ms, turns: result?.num_turns, usage: result?.usage, cost: result?.total_cost_usd, tools: used });
   }
-  return { text: plain(final), ms: Date.now() - t0, cost, files: outbox };
+  if (chatId) setTimeout(() => updateSummary(chatId), 2000); // fold old messages into the summary, off the reply path
+  return { text: plain(final), ms: Date.now() - t0, cost: result?.total_cost_usd ?? null, usage: result?.usage, files: outbox };
 }
 
-export const SUNDAY_TASK = 'Write this Sunday\'s update for the founders now, following the "Sunday update" section: only upcoming follow-ups, demos and important items for the coming days. Use the CRM tools (run_sql for the next days, lead_signals, day_overview for context). Reply with only the update text.';
+export const SUNDAY_TASK = 'Write this Sunday\'s update for the founders now, following the "Sunday update" section: only upcoming follow-ups, demos and important items for the coming days. Use the CRM tools (run_sql for the next days, lead_health, lead_signals, future_pitch, chart_pipeline_flow; day_overview for context). Reply with only the update text.';
 
-export const DIGEST_TASK = 'Write today\'s daily update for the founders now, following the "Daily update" section. Use day_overview for today first, then lead_signals and day_activity as needed. Reply with only the update text.';
+export const DIGEST_TASK = 'Write today\'s daily update for the founders now, following the "Daily update" section. Use day_overview for today first, then lead_health, lead_signals and day_activity as needed, and chart_leak_radar if anything is slipping. Reply with only the update text.';

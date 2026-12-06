@@ -23,8 +23,8 @@ export async function sendDailyUpdate({ force = false } = {}) {
     const everyone = (await people()).map((p) => p.name);
     // Sunday: no calling, so a short look-ahead instead of the day's numbers.
     const task = istParts().weekday === 'Sun' ? SUNDAY_TASK : DIGEST_TASK;
-    const out = await runAgent({ task, inGroup: true, everyone });
-    const sent = await broadcast(out.text);
+    const out = await runAgent({ task, inGroup: true, everyone, kind: task === SUNDAY_TASK ? 'sunday' : 'daily' });
+    const sent = await broadcast(out.text, out.files);
     return { day, sent, ms: out.ms };
   } catch (e) {
     await setState('last_digest_day', null); // allow a retry

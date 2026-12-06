@@ -2,10 +2,11 @@
 // chats and in groups. Works with long polling (always-on) or a webhook (hosts that sleep).
 import dns from 'node:dns';
 import net from 'node:net';
-import { getState, setState, saveMessage, clearMessages } from './db.js';
+import { getState, setState, saveMessage } from './db.js';
 import { runAgent, DIGEST_TASK } from './agent.js';
 import { sendDocument } from './docs.js';
 import { attachmentOf, rememberFile, fileNote } from './files.js';
+import { resetChat } from './memory.js';
 import { voiceOf, voiceEnabled, transcribe, MAX_VOICE_SECONDS } from './voice.js';
 
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
@@ -77,11 +78,15 @@ export const groups = async () => (await getState('groups', [])) || [];
 const personFor = async (userId) => (await people()).find((p) => p.user_id === userId) || null;
 
 /** Where the daily update goes: the founders' group(s) if any, else each founder privately. */
-export async function broadcast(text) {
+export async function broadcast(text, files = []) {
   const g = await groups();
   const targets = g.length ? g.map((x) => x.chat_id) : (await people()).map((p) => p.chat_id).filter(Boolean);
   for (const chatId of targets) {
-    try { await send(chatId, text); await saveMessage(chatId, 'assistant', text); } catch (e) { console.error('broadcast failed', chatId, e.message); }
+    try {
+      await send(chatId, text);
+      for (const f of files) await sendDocument(chatId, f).catch((e) => console.error('broadcast file failed', e.message));
+      await saveMessage(chatId, 'assistant', `${text}${files.length ? `\n[Sent: ${files.map((f) => f.name).join(', ')}]` : ''}`);
+    } catch (e) { console.error('broadcast failed', chatId, e.message); }
   }
   return targets.length;
 }
@@ -174,7 +179,7 @@ export async function handleUpdate(update) {
   }
 
   if (cmd === 'help') return send(chat.id, help(bot.username, inGroup));
-  if (cmd === 'reset') { await clearMessages(chat.id); return send(chat.id, 'Done, Boss. Starting fresh in this chat.'); }
+  if (cmd === 'reset') { await resetChat(chat.id); return send(chat.id, 'Done, Boss. Starting fresh in this chat. I still remember the pinned facts, and older messages stay searchable if you need them.'); }
 
   // Remember every file sent here (even without a mention), so it can be read later on request.
   const ownFile = attachmentOf(msg);
@@ -251,7 +256,7 @@ export async function handleUpdate(update) {
     const reply = heard ? `Heard: "${heard.length > 300 ? `${heard.slice(0, 300)}...` : heard}"\n\n${out.text}` : out.text;
     await send(chat.id, reply, replyTo);
     for (const f of out.files || []) {
-      await tg('sendChatAction', { chat_id: chat.id, action: 'upload_document' }).catch(() => {});
+      await tg('sendChatAction', { chat_id: chat.id, action: f.photo ? 'upload_photo' : 'upload_document' }).catch(() => {});
       await sendDocument(chat.id, f, '', replyTo).catch(async (e) => {
         console.error('file send failed', e.message);
         await send(chat.id, `Sorry Sir, I made ${f.name} but couldn't send it. Please ask again.`, replyTo);
