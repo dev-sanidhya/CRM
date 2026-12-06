@@ -101,8 +101,14 @@ cross join lateral (
         when s.attempt_count >= 6 and s.conversations = 0 then s.attempt_count || ' dials, never picked up'
         when s.attempt_count > 0 and s.conversations = 0 then 'Not picked up yet (' || s.attempt_count || ' ' || case when s.attempt_count = 1 then 'try' else 'tries' end || ')'
         when s.attempt_count = 0 then 'Not called yet'
-        when s.next_follow_up is not null then 'On track'
-        else 'On track'
+        when s.next_follow_up is not null then
+          case s.last_outcome
+            when 'details_sent' then 'Deck sent, follow-up planned'
+            when 'interested' then 'Interested, follow-up planned'
+            when 'callback' then 'Asked us to call back'
+            else 'Follow-up planned'
+          end
+        else 'In progress'
       end as cause,
       case
         when s.junk_at is not null then 'Kept only for reports. Restore it if things change'
