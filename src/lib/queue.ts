@@ -1,6 +1,6 @@
 import type { Outcome } from "@/lib/outcomes";
 
-export type QueueSection = "due" | "deck" | "retry" | "new";
+export type QueueSection = "due" | "deck" | "save" | "retry" | "new";
 
 export type QueueRow = {
   id: string;
@@ -22,6 +22,9 @@ export type QueueRow = {
   due_kind: string | null;
   retry_at: string | null;
   section: QueueSection;
+  /** Why a lead is in "Don't lose these". */
+  why?: "no_next_step" | "deck_cold" | "warm_cold" | null;
+  days_silent?: number;
 };
 
 export type CalledRow = {
@@ -52,7 +55,7 @@ export type DemoRow = {
 
 export type QueueData = {
   rows: QueueRow[];
-  counts: { due: number; deck?: number; retry: number; new: number; later: number };
+  counts: { due: number; deck?: number; save?: number; retry: number; new: number; later: number };
   category_counts?: Record<string, number>;
   called: CalledRow[];
   demos: DemoRow[];

@@ -41,12 +41,14 @@ declare global {
 const SECTION_TITLES: Record<QueueSection, string> = {
   due: "Due now",
   deck: "Deck sent, follow up",
+  save: "Don't lose these",
   retry: "Try again",
   new: "Not called yet",
 };
 const SECTION_HINTS: Record<QueueSection, string> = {
   due: "Callbacks and follow-ups due today, oldest first",
   deck: "They asked for the deck or details. Check they saw it",
+  save: "Spoke or tried, but nothing is planned, or interest is going cold. Call, or set a follow-up",
   retry: "Didn't connect last time",
   new: "Fresh leads, best score first",
 };
@@ -379,15 +381,15 @@ export function TodayBoard({
     [rows, query],
   );
   const sections = useMemo(() => {
-    const by: Record<QueueSection, QueueRow[]> = { due: [], deck: [], retry: [], new: [] };
+    const by: Record<QueueSection, QueueRow[]> = { due: [], deck: [], save: [], retry: [], new: [] };
     for (const r of filtered) (by[r.section] ?? by.due).push(r);
     return by;
   }, [filtered]);
   const visible = useMemo(() => {
     const out: QueueRow[] = [];
-    (["due", "deck", "retry", "new"] as QueueSection[]).forEach((s) => {
+    (["due", "deck", "save", "retry", "new"] as QueueSection[]).forEach((s) => {
       const list = sections[s];
-      out.push(...(expanded[s] || query || s === "due" || s === "deck" ? list : list.slice(0, COLLAPSED)));
+      out.push(...(expanded[s] || query || s === "due" || s === "deck" || s === "save" ? list : list.slice(0, COLLAPSED)));
     });
     return out;
   }, [sections, expanded, query]);
@@ -452,7 +454,7 @@ export function TodayBoard({
   // ---- render ---------------------------------------------------------------
 
   const sod = startOfIstDay(new Date(now)).getTime();
-  const totalLeft = counts.due + (counts.deck ?? 0) + counts.retry + counts.new;
+  const totalLeft = counts.due + (counts.deck ?? 0) + (counts.save ?? 0) + counts.retry + counts.new;
   let index = -1;
 
   return (
@@ -506,10 +508,10 @@ export function TodayBoard({
         </div>
       )}
 
-      {(["due", "deck", "retry", "new"] as QueueSection[]).map((s) => {
+      {(["due", "deck", "save", "retry", "new"] as QueueSection[]).map((s) => {
         const list = sections[s];
         if (list.length === 0) return null;
-        const shown = expanded[s] || query || s === "due" || s === "deck" ? list : list.slice(0, COLLAPSED);
+        const shown = expanded[s] || query || s === "due" || s === "deck" || s === "save" ? list : list.slice(0, COLLAPSED);
         const total = s === "new" ? counts.new : list.length;
         return (
           <section key={s} className="mt-5">
@@ -759,6 +761,15 @@ function QueueItem({
           {categoryLabel && <span className="shrink-0 rounded-md border border-line px-1.5 py-px text-[11px] font-medium text-muted">{categoryLabel}</span>}
         </p>
         <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
+          {row.section === "save" && row.why && (
+            <span className="rounded-md bg-lost-soft px-1.5 py-px text-xs font-medium text-lost">
+              {row.why === "no_next_step"
+                ? `Nothing planned, ${row.days_silent ?? 0}d silent`
+                : row.why === "deck_cold"
+                  ? `Deck going cold, ${row.days_silent ?? 0}d`
+                  : `Was interested, ${row.days_silent ?? 0}d silent`}
+            </span>
+          )}
           {due && (
             <span className={`font-medium ${overdue ? "text-lost" : "text-amber"}`}>
               {overdue ? `Overdue, was ${formatWhen(due)}` : later ? `At ${formatTime(due)}` : `Due ${formatTime(due)}`}
