@@ -36,6 +36,14 @@ const ICONS = {
   team: (
     <path d="M4 16V9m4 7V5m4 11v-5m4 5V7" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
   ),
+  jas: (
+    <>
+      <rect x="3.5" y="5" width="13" height="10" rx="3" stroke="currentColor" strokeWidth="1.5" />
+      <circle cx="8" cy="10" r="1.1" fill="currentColor" />
+      <circle cx="12" cy="10" r="1.1" fill="currentColor" />
+      <path d="M10 5V3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </>
+  ),
 };
 
 function Icon({ name }: { name: keyof typeof ICONS }) {
