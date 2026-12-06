@@ -1,0 +1,178 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { getCurrentUserAndProfile } from "@/lib/profile";
+import { createClient } from "@/lib/supabase/server";
+import { getCategories, resolveCategory } from "@/lib/categories";
+import { CategoryTabs } from "@/components/CategoryTabs";
+import { outcomeLabel } from "@/lib/outcomes";
+import { formatWhen } from "@/lib/time";
+
+type Funnel = {
+  total: number; called: number; spoke: number; interested: number; booked: number; held: number; fit: number; won: number;
+  no_show: number; wrong_number: number; junk: number; reasons: Record<string, number>;
+};
+type Slip = {
+  lead_id: string; business_name: string; category: string; health: string; warmth: number; days_since_touch: number;
+  last_outcome: string | null; last_note: string | null; oldest_overdue: string | null; team_size: number | null; caller: string | null;
+};
+
+const RANGES = [
+  { days: 0, label: "All time" },
+  { days: 30, label: "Last 30 days" },
+  { days: 7, label: "Last 7 days" },
+];
+const REASON: Record<string, string> = {
+  has_system: "has a system", too_small: "too small", budget: "budget", not_now: "not now", agency: "agency",
+  wrong_person: "wrong person", other: "other", unknown: "no reason",
+};
+const BUCKETS: { key: string; title: string; action: string; tone: "bad" | "warn" }[] = [
+  { key: "overdue", title: "Overdue follow-up", action: "Call them today, or move the follow-up to a real date.", tone: "bad" },
+  { key: "no_next_step", title: "Spoke, but nothing planned", action: "They talked to us and nothing is scheduled. Set a follow-up.", tone: "bad" },
+  { key: "review_no_outcome", title: "Review passed, no outcome", action: "Open each and set fit, not fit or no-show.", tone: "warn" },
+  { key: "deck_going_cold", title: "Deck going cold", action: "Deck sent, no touch for 4+ days. Call before it dies.", tone: "warn" },
+  { key: "warm_going_cold", title: "Interested, going quiet", action: "Was interested, silent 7+ days. Call this week.", tone: "warn" },
+];
+
+export default async function PipelinePage({ searchParams }: { searchParams: Promise<{ days?: string; cat?: string }> }) {
+  const [{ profile }, { days: daysParam, cat }, categories] = await Promise.all([getCurrentUserAndProfile(), searchParams, getCategories()]);
+  if (profile?.role !== "founder") redirect("/today");
+  const category = await resolveCategory(cat, categories);
+  const days = RANGES.find((r) => String(r.days) === daysParam)?.days ?? 0;
+  const supabase = await createClient();
+  const [{ data: f }, { data: s }] = await Promise.all([
+    supabase.rpc("get_funnel", { p_days: days || null, p_category: category === "all" ? null : category }),
+    supabase.rpc("get_slipping", { p_category: category === "all" ? null : category }),
+  ]);
+  const funnel = f as Funnel | null;
+  const slipping = (s ?? []) as Slip[];
+
+  const topReason = funnel ? Object.entries(funnel.reasons).filter(([k]) => k !== "unknown").sort((a, b) => b[1] - a[1])[0] : null;
+  const steps = funnel
+    ? [
+        { n: funnel.total, label: "Leads in the CRM", why: "" },
+        { n: funnel.called, label: "Called at least once", why: "not called yet" },
+        { n: funnel.spoke, label: "Picked up and spoke", why: `never picked up${funnel.wrong_number ? ` (${funnel.wrong_number} wrong numbers)` : ""}` },
+        { n: funnel.interested, label: "Interested / deck sent", why: `not interested${topReason ? ` (top reason: ${REASON[topReason[0]] ?? topReason[0]})` : ""}` },
+        { n: funnel.booked, label: "Review booked", why: "interested, review not booked" },
+        { n: funnel.held, label: "Review happened", why: `no-show or outcome not logged${funnel.no_show ? ` (${funnel.no_show} no-shows)` : ""}` },
+        { n: funnel.fit, label: "Good fit", why: "not a fit" },
+        { n: funnel.won, label: "Won (client)", why: "not closed yet" },
+      ].map((st, i, arr) => ({ ...st, drop: i ? arr[i - 1].n - st.n : 0, pct: i && arr[i - 1].n ? Math.round((st.n / arr[i - 1].n) * 100) : null }))
+    : [];
+  const worst = steps.slice(1).reduce<(typeof steps)[number] | null>((a, b) => (!a || b.drop > a.drop ? b : a), null);
+  const qs = (d: number) => {
+    const p = new URLSearchParams();
+    if (d) p.set("days", String(d));
+    if (category !== "all") p.set("cat", category);
+    const q = p.toString();
+    return q ? `?${q}` : "";
+  };
+
+  return (
+    <div className="mx-auto max-w-5xl">
+      <h1 className="text-2xl font-semibold tracking-tight text-ink">Pipeline</h1>
+      <p className="mt-1 text-sm text-muted">Where leads drop off, and which open leads are slipping right now. Junk leads are counted here.</p>
+
+      <div className="mt-4 mb-2">
+        <CategoryTabs categories={categories} current={category} keepParams={["days"]} />
+      </div>
+      <nav className="mb-5 flex gap-1" aria-label="Period">
+        {RANGES.map((r) => (
+          <Link
+            key={r.days}
+            href={`/pipeline${qs(r.days)}`}
+            className={`rounded-lg px-3 py-1.5 text-sm font-medium ${r.days === days ? "bg-ink text-white" : "text-muted hover:bg-surface hover:text-ink"}`}
+          >
+            {r.label}
+          </Link>
+        ))}
+      </nav>
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        {/* Flowchart */}
+        <section>
+          <h2 className="mb-3 text-[15px] font-semibold text-ink">How leads flow</h2>
+          {worst && worst.drop > 0 && (
+            <p className="mb-4 rounded-xl border-2 border-lost/40 bg-surface px-4 py-3 text-sm font-semibold text-lost">
+              Biggest drop: {worst.drop} {worst.why.replace(/ \(.*\)$/, "")}
+            </p>
+          )}
+          <ol>
+            {steps.map((st, i) => (
+              <li key={st.label}>
+                {i > 0 && (
+                  <div className="flex items-stretch gap-3">
+                    <div className="flex w-1/2 flex-col items-center py-1">
+                      <div className="w-0.5 flex-1 bg-ink" />
+                      <span className="my-1 text-xs tabular-nums text-muted">{st.pct == null ? "" : `${st.pct}% go on`}</span>
+                      <div className="w-0.5 flex-1 bg-ink" />
+                      <span className="-mt-1 text-ink">▾</span>
+                    </div>
+                    {st.drop > 0 ? (
+                      <div className="my-1 flex w-1/2 items-center rounded-xl border border-lost/40 bg-surface px-3 py-2 text-sm">
+                        <span className="mr-2 font-semibold tabular-nums text-lost">−{st.drop}</span>
+                        <span className="text-muted">{st.why}</span>
+                      </div>
+                    ) : (
+                      <div className="w-1/2" />
+                    )}
+                  </div>
+                )}
+                <div className={`w-1/2 rounded-xl px-4 py-3 ${i === steps.length - 1 ? "bg-call text-white" : "bg-ink text-white"}`}>
+                  <span className="text-2xl font-semibold tabular-nums">{st.n}</span>
+                  <span className="ml-2 text-sm opacity-90">{st.label}</span>
+                  <div className="mt-2 h-1.5 rounded-full bg-white/20">
+                    <div className="h-1.5 rounded-full bg-white" style={{ width: `${funnel?.total ? Math.max(2, (st.n / funnel.total) * 100) : 0}%` }} />
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ol>
+          {!funnel && <p className="text-sm text-muted">Could not load the funnel.</p>}
+        </section>
+
+        {/* Slipping */}
+        <section>
+          <h2 className="mb-3 text-[15px] font-semibold text-ink">
+            Slipping now <span className="font-normal tabular-nums text-muted">{slipping.length}</span>
+          </h2>
+          {slipping.length === 0 && (
+            <p className="rounded-xl border border-call/30 bg-call-soft px-4 py-3 text-sm text-call">Nothing is slipping right now.</p>
+          )}
+          <div className="space-y-4">
+            {BUCKETS.map((b) => {
+              const list = slipping.filter((x) => x.health === b.key);
+              if (!list.length) return null;
+              return (
+                <div key={b.key}>
+                  <div className={`flex items-center justify-between rounded-t-xl px-4 py-2 text-sm font-semibold text-white ${b.tone === "bad" ? "bg-lost" : "bg-amber"}`}>
+                    <span>{b.title}</span>
+                    <span className="tabular-nums">{list.length}</span>
+                  </div>
+                  <p className="border-x border-line bg-sunken px-4 py-1.5 text-xs text-muted">{b.action}</p>
+                  <ul className="overflow-hidden rounded-b-xl border border-t-0 border-line bg-surface">
+                    {list.map((x) => (
+                      <li key={x.lead_id} className="border-b border-line last:border-0">
+                        <Link href={`/leads/${x.lead_id}?from=%2Fpipeline`} className="flex items-center justify-between gap-3 px-4 py-2.5 hover:bg-sunken">
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-medium text-ink">{x.business_name}</span>
+                            <span className="block truncate text-xs text-faint">
+                              {[x.caller, x.last_outcome ? outcomeLabel(x.last_outcome) : "not called", x.team_size ? `team ${x.team_size}` : null].filter(Boolean).join(" · ")}
+                            </span>
+                          </span>
+                          <span className={`shrink-0 text-xs font-medium ${b.tone === "bad" ? "text-lost" : "text-amber"}`}>
+                            {b.key === "overdue" && x.oldest_overdue ? `was due ${formatWhen(x.oldest_overdue)}` : `${x.days_since_touch}d silent`}
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}

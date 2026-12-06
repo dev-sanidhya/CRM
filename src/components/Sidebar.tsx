@@ -36,6 +36,9 @@ const ICONS = {
   team: (
     <path d="M4 16V9m4 7V5m4 11v-5m4 5V7" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
   ),
+  pipeline: (
+    <path d="M4 4.5h12l-4.5 5.5v4.5l-3 1.5v-6L4 4.5Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+  ),
   jas: (
     <>
       <rect x="3.5" y="5" width="13" height="10" rx="3" stroke="currentColor" strokeWidth="1.5" />
