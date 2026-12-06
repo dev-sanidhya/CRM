@@ -379,10 +379,12 @@ export async function sendDocument(chatId, file, caption = '', replyTo = null) {
   form.append('chat_id', String(chatId));
   if (caption) form.append('caption', caption.slice(0, 1000));
   if (replyTo) form.append('reply_parameters', JSON.stringify({ message_id: replyTo, allow_sending_without_reply: true }));
-  form.append('document', new Blob([file.buffer], { type: file.mime }), file.name);
-  const res = await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendDocument`, { method: 'POST', body: form, signal: AbortSignal.timeout(60000) });
+  // Pictures (charts, timelines) go as photos so they show inline; everything else as a file.
+  const method = file.photo ? 'sendPhoto' : 'sendDocument';
+  form.append(file.photo ? 'photo' : 'document', new Blob([file.buffer], { type: file.mime }), file.name);
+  const res = await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/${method}`, { method: 'POST', body: form, signal: AbortSignal.timeout(60000) });
   const data = await res.json().catch(() => ({}));
-  if (!data.ok) throw new Error(`sendDocument failed: ${data.description || res.status}`);
+  if (!data.ok) throw new Error(`${method} failed: ${data.description || res.status}`);
 }
 
 /** Save locally (for scripts/tests). */
