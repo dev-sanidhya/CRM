@@ -70,7 +70,9 @@ export function JourneyLine({ insight }: { insight: Insight }) {
           />
         ))}
       </span>
-      <span className={`min-w-0 truncate ${insight.tone === "ok" || insight.tone === "muted" ? "text-muted" : `font-medium ${TONE_TEXT[insight.tone]}`}`}>{insight.cause}</span>
+      <span className={`min-w-0 truncate ${insight.tone === "ok" || insight.tone === "muted" ? "text-muted" : `font-medium ${TONE_TEXT[insight.tone]}`}`}>
+        {insight.state === "active" && insight.tone === "ok" ? insight.hint : insight.cause}
+      </span>
     </span>
   );
 }

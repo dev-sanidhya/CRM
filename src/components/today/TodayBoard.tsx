@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { OUTCOME_META, isConnected, isTypingTarget, outcomeLabel, outcomeTone } from "@/lib/outcomes";
-import { formatAgo, formatTime, formatWhen, startOfIstDay } from "@/lib/time";
+import { formatTime, formatWhen, startOfIstDay } from "@/lib/time";
 import {
   messageFor,
   NEW_PAGE,
@@ -778,7 +778,6 @@ function QueueItem({
             {[
               row.last_outcome ? outcomeLabel(row.last_outcome) : row.city,
               row.attempt_count > 0 ? `${row.attempt_count} call${row.attempt_count === 1 ? "" : "s"}` : null,
-              row.last_called_at ? formatAgo(row.last_called_at) : null,
             ]
               .filter(Boolean)
               .join(" · ")}
