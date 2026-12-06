@@ -172,7 +172,11 @@ export async function handleUpdate(update) {
   const cmd = cmdMatch && (!cmdMatch[2] || cmdMatch[2].toLowerCase() === bot.username.toLowerCase()) ? cmdMatch[1].toLowerCase() : null;
   const arg = cmdMatch ? (cmdMatch[3] || '').trim() : '';
 
-  if (cmd === 'start' || cmd === 'link') {
+  // "Ask Jas about this lead" from the CRM opens t.me/<bot>?start=lead_<id without dashes>.
+  const hex = !inGroup && person && cmd === 'start' ? arg.match(/^lead_([0-9a-f]{32})$/i)?.[1] : null;
+  const deepLead = hex ? `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`.toLowerCase() : null;
+
+  if ((cmd === 'start' || cmd === 'link') && !deepLead) {
     if (arg) {
       const linked = await link(msg, arg);
       if (!linked) return send(chat.id, 'That code is not right. Check it and send /start followed by your code.');
@@ -240,7 +244,9 @@ export async function handleUpdate(update) {
   // In a group, only answer when spoken to: a mention, a reply to me, a command, or a voice note for me.
   if (inGroup && !mentioned && !repliedToMe && !heard && cmd !== 'report' && cmd !== 'ask') return;
 
-  const typed = (cmd === 'ask' ? arg : raw).replace(new RegExp(`@${bot.username}`, 'ig'), '').trim();
+  const typed = deepLead
+    ? `I opened this lead from the CRM (lead id ${deepLead}). In short: what has happened, and what should I do or say next?`
+    : (cmd === 'ask' ? arg : raw).replace(new RegExp(`@${bot.username}`, 'ig'), '').trim();
   let text = typed;
   if (heard && quotedVoice) {
     const from = (await personFor(quoted.from?.id))?.name || quoted.from?.first_name || 'someone';
