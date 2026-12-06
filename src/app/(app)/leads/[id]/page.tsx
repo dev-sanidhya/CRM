@@ -12,7 +12,6 @@ import { AutoSubmitSelect } from "@/components/lead/AutoSubmitSelect";
 import { addNote, changeCategory, changeStage, completeReminder, reassignLead, setDeckSent, setJunk, setLossReason, setPriceHeard, setReviewOutcome, setRevisit, setTeamSize } from "./actions";
 import { AutoSubmitNumber } from "@/components/lead/AutoSubmitNumber";
 import { JourneyCard, type Insight } from "@/components/lead/Journey";
-import { jasLink } from "@/lib/jas";
 import { LOSS_REASONS, REVIEW_OUTCOMES } from "@/lib/outcomes";
 import { getCategories } from "@/lib/categories";
 import { VersionHistory, type Version } from "@/components/lead/VersionHistory";
@@ -121,7 +120,7 @@ export default async function LeadDetailPage({
 
       {insight && (
         <div className="mb-4">
-          <JourneyCard insight={insight as Insight} jasHref={jasLink(lead.id)} />
+          <JourneyCard insight={insight as Insight} jasHref={`/ask?lead=${lead.id}`} />
         </div>
       )}
 

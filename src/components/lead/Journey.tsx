@@ -46,7 +46,7 @@ export function JourneyCard({ insight, jasHref }: { insight: Insight; jasHref?: 
           {current} <span className="text-faint">· step {reached} of {JOURNEY.length}</span>
         </span>
         {jasHref && (
-          <a href={jasHref} target="_blank" rel="noreferrer" className="font-medium text-ink underline-offset-2 hover:underline">
+          <a href={jasHref} className="font-medium text-ink underline-offset-2 hover:underline">
             Ask Jas about this lead
           </a>
         )}

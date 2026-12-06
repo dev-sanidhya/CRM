@@ -2,7 +2,6 @@ import { redirect } from "next/navigation";
 import { getCurrentUserAndProfile } from "@/lib/profile";
 import { Sidebar, type NavItem } from "@/components/Sidebar";
 import { signOut } from "./actions";
-import { jasLink } from "@/lib/jas";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const { user, profile } = await getCurrentUserAndProfile();
@@ -16,8 +15,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     { href: "/activity", label: "Activity", icon: "activity" },
     { href: "/sheets", label: "Import", icon: "import" },
     ...(profile.role === "founder"
-      ? [{ href: "/pipeline", label: "Pipeline", icon: "pipeline" } as NavItem, { href: "/team", label: "Team", icon: "team" } as NavItem, { href: "/jas", label: "Jas memory", icon: "jas" } as NavItem]
-      : [{ href: jasLink(), label: "Ask Jas", icon: "jas" } as NavItem]),
+      ? [{ href: "/pipeline", label: "Pipeline", icon: "pipeline" } as NavItem, { href: "/team", label: "Team", icon: "team" } as NavItem]
+      : []),
+    { href: "/ask", label: "Ask Jas", icon: "jas" },
   ];
 
   return (
