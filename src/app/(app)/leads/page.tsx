@@ -5,8 +5,6 @@ import { StagePill } from "@/components/StagePill";
 import { LeadSearch } from "@/components/LeadSearch";
 import { CategoryTabs } from "@/components/CategoryTabs";
 import { getCategories, resolveCategory } from "@/lib/categories";
-import { outcomeLabel, outcomeTone, reviewOutcomeLabel } from "@/lib/outcomes";
-import { formatAgo } from "@/lib/time";
 import { JourneyLine, type Insight } from "@/components/lead/Journey";
 import type { Stage } from "@/lib/stages";
 
@@ -193,77 +191,39 @@ export default async function LeadsPage({
         </div>
       ) : (
         <ul className="overflow-hidden rounded-2xl border border-line bg-surface">
-          <li className="hidden grid-cols-[minmax(0,2fr)_minmax(0,1fr)_7rem_minmax(0,1.6fr)_8.5rem] gap-4 border-b border-line bg-sunken px-4 py-2 text-xs font-medium text-muted md:grid">
-            <span>Business</span>
-            <span>City</span>
-            <span>Stage</span>
-            <span>Last call</span>
-            <span className="text-right">Phone</span>
-          </li>
           {leads.map((lead) => {
-            const tone = outcomeTone(lead.last_outcome);
-            const owner = (lead.profiles as unknown as { name: string } | null)?.name;
+            const insight = insights.get(lead.id);
             return (
               <li key={lead.id} className="border-b border-line last:border-0">
-                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_7rem_minmax(0,1.6fr)_8.5rem]">
-                  <Link href={`/leads/${lead.id}?from=${back}`} className="min-w-0 truncate font-medium text-ink hover:underline">
-                    {lead.business_name}
-                    {isFounder && <span className="ml-2 text-xs font-normal text-faint">{owner ?? "Unassigned"}</span>}
+                <Link href={`/leads/${lead.id}?from=${back}`} className="block px-4 py-3 hover:bg-sunken">
+                  <span className="flex items-center gap-2">
+                    <span className="min-w-0 truncate font-medium text-ink">{lead.business_name}</span>
                     {category === "all" && categories.length > 1 && (
-                      <span className="ml-2 rounded-md border border-line px-1.5 py-px text-[11px] font-medium text-muted">{catLabel[lead.category] ?? lead.category}</span>
+                      <span className="hidden shrink-0 text-xs text-faint sm:inline">{catLabel[lead.category] ?? lead.category}</span>
                     )}
-                  </Link>
-                  <span className="hidden truncate text-sm text-muted md:block">{lead.city ?? ""}</span>
-                  <span className="justify-self-end md:justify-self-start">
-                    <span className="flex flex-wrap items-center gap-1">
-                      <StagePill stage={lead.stage as Stage} />
-                      {lead.review_outcome && (
-                        <span className={`rounded-md px-1.5 py-0.5 text-xs font-medium ${lead.review_outcome === "fit" ? "bg-call-soft text-call" : lead.review_outcome === "no_show" ? "bg-amber-soft text-amber" : "bg-lost-soft text-lost"}`}>
-                          {reviewOutcomeLabel(lead.review_outcome)}
-                        </span>
-                      )}
-                      {lead.junk_reason && (
-                        <span className="rounded-md bg-lost-soft px-1.5 py-0.5 text-xs font-medium text-lost">{JUNK_LABEL[lead.junk_reason] ?? "Junk"}</span>
-                      )}
-                      {lead.revisit_at && (
-                        <span className="rounded-md bg-amber-soft px-1.5 py-0.5 text-xs font-medium text-amber" title="Pitch again on this date">
+                    {lead.team_size != null && (
+                      <span className="shrink-0 rounded-md bg-sunken px-1.5 py-0.5 text-xs tabular-nums text-muted" title="Team size">
+                        {lead.team_size} ppl
+                      </span>
+                    )}
+                    <span className="ml-auto shrink-0">
+                      {lead.junk_reason ? (
+                        <span className="rounded-md bg-sunken px-1.5 py-0.5 text-xs font-medium text-muted">{JUNK_LABEL[lead.junk_reason] ?? "Junk"}</span>
+                      ) : lead.revisit_at ? (
+                        <span className="rounded-md bg-amber-soft px-1.5 py-0.5 text-xs font-medium text-amber">
                           Revisit {new Date(lead.revisit_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}
                         </span>
-                      )}
-                      {lead.team_size != null && (
-                        <span className="rounded-md bg-sunken px-1.5 py-0.5 text-xs font-medium tabular-nums text-ink" title="Team size">
-                          {lead.team_size} ppl
-                        </span>
-                      )}
-                      {lead.details_sent_at && (
-                        <span className="rounded-md bg-deck-soft px-1.5 py-0.5 text-xs font-medium text-deck" title={`Deck sent ${formatAgo(lead.details_sent_at)}`}>
-                          Deck
-                        </span>
+                      ) : (
+                        <StagePill stage={lead.stage as Stage} />
                       )}
                     </span>
                   </span>
-                  <span className="col-span-2 flex min-w-0 items-center gap-2 text-sm md:col-span-1">
-                    {lead.last_outcome ? (
-                      <>
-                        <span className={`shrink-0 rounded-md px-1.5 py-px text-xs font-medium ${tone.soft}`}>{outcomeLabel(lead.last_outcome)}</span>
-                        <span className="truncate text-faint">
-                          {lead.last_called_at ? formatAgo(lead.last_called_at) : ""}
-                          {lead.attempt_count > 1 ? `, ${lead.attempt_count} calls` : ""}
-                        </span>
-                      </>
-                    ) : (
-                      <span className="text-faint">{lead.city && <span className="md:hidden">{lead.city}  </span>}Not called</span>
-                    )}
-                  </span>
-                  <a href={`tel:${lead.phone}`} className="hidden text-right text-sm tabular-nums text-muted hover:text-call md:block">
-                    {lead.phone}
-                  </a>
-                  {insights.get(lead.id) && (
-                    <span className="col-span-2 min-w-0 md:col-span-5">
-                      <JourneyLine insight={insights.get(lead.id)!} />
+                  {insight && (
+                    <span className="mt-1 block">
+                      <JourneyLine insight={insight} />
                     </span>
                   )}
-                </div>
+                </Link>
               </li>
             );
           })}
