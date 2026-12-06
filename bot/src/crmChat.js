@@ -59,6 +59,41 @@ async function whoIs(req) {
   return profile;
 }
 
+async function body(req) {
+  const chunks = [];
+  for await (const c of req) { chunks.push(c); if (chunks.reduce((n, x) => n + x.length, 0) > 100_000) throw new Error('too big'); }
+  return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+}
+
+const json = (res, code, o) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+
+async function save(chatId, role, text) {
+  const [r] = await sql.begin('read write', (tx) => tx`insert into bot_messages (chat_id, role, text) values (${chatId}, ${role}, ${text}) returning id`);
+  return r.id;
+}
+
+async function answer({ chatId, name, role, text, leadId }) {
+  try {
+    let lead = '';
+    if (leadId) {
+      const [l] = await sql`select business_name from leads where id = ${leadId}`;
+      if (l) lead = ` They are asking about the lead "${l.business_name}" (lead id ${leadId}), opened from its page in the CRM.`;
+    }
+    const out = await runAgent({
+      task: `Answer ${name}'s latest message. They are typing in the "Ask Jas" chat inside the CRM (not Telegram); your final text is shown there.${lead} Pictures and files you make are shown in the chat.`,
+      chatId, speaker: name, role, kind: 'crm_chat',
+    });
+    const id = await save(chatId, 'assistant', `${out.text}${out.files.length ? `\n[Sent: ${out.files.map((f) => f.name).join(', ')}]` : ''}`);
+    for (const f of out.files) {
+      await sql.begin('read write', (tx) => tx`insert into botw.chat_files (chat_id, message_id, name, mime, data) values (${chatId}, ${id}, ${f.name}, ${f.mime}, ${f.buffer})`);
+    }
+    pending.delete(chatId);
+  } catch (e) {
+    console.error('crm chat failed', e);
+    pending.set(chatId, { since: Date.now(), error: 'Sorry, I hit a problem answering that. Please try again.' });
+  }
+}
+
 /** Handles /crm/* routes. Returns true when it handled the request. */
 export async function handleCrm(req, res, url) {
   if (!url.pathname.startsWith('/crm/')) return false;

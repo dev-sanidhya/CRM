@@ -48,7 +48,14 @@ const server = http.createServer(async (req, res) => {
     syncReviews('db hook').catch((e) => console.error('review sync failed', e));
     return;
   }
-  if (await handleCrm(req, res, url)) return;
+  // The CRM chat must never take the bot (and Telegram) down.
+  try {
+    if (await handleCrm(req, res, url)) return;
+  } catch (e) {
+    console.error('crm handler crashed', e);
+    if (!res.headersSent) { res.writeHead(500); res.end(); }
+    return;
+  }
   res.writeHead(404); res.end();
 });
 
