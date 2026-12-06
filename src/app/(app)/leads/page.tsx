@@ -7,12 +7,14 @@ import { CategoryTabs } from "@/components/CategoryTabs";
 import { getCategories, resolveCategory } from "@/lib/categories";
 import { outcomeLabel, outcomeTone, reviewOutcomeLabel } from "@/lib/outcomes";
 import { formatAgo } from "@/lib/time";
+import { JourneyLine, type Insight } from "@/components/lead/Journey";
 import type { Stage } from "@/lib/stages";
 
 const PAGE_SIZE = 50;
 
 const VIEWS = [
   { key: "open", label: "Open" },
+  { key: "action", label: "Needs action" },
   { key: "deck", label: "Deck sent" },
   { key: "called", label: "Called" },
   { key: "fresh", label: "Not called" },
@@ -63,6 +65,11 @@ export default async function LeadsPage({
   // Junk stays out of every normal view (it still counts in KPIs); it only shows under Junk.
   query = view === "junk" ? query.not("junk_at", "is", null) : query.is("junk_at", null);
   if (view === "revisit") query = query.not("revisit_at", "is", null);
+  if (view === "action") {
+    // Leads that need something done now (missed follow-ups, nothing planned, going cold...).
+    const { data: stuck } = await supabase.from("lead_insights").select("id").eq("state", "stuck").limit(1000);
+    query = query.in("id", (stuck ?? []).map((r) => r.id).concat("00000000-0000-0000-0000-000000000000"));
+  }
   if (view === "open") query = query.is("closed_at", null).not("stage", "in", "(won,lost)");
   if (view === "called") query = query.gt("attempt_count", 0);
   if (view === "fresh") query = query.eq("attempt_count", 0).is("closed_at", null);
@@ -95,6 +102,11 @@ export default async function LeadsPage({
   }
 
   const { data: leads, count } = await query;
+  const ids = (leads ?? []).map((l) => l.id);
+  const { data: insightRows } = ids.length
+    ? await supabase.from("lead_insights").select("id, step, state, cause, hint, tone, tip, days_silent").in("id", ids)
+    : { data: [] };
+  const insights = new Map(((insightRows ?? []) as Insight[]).map((i) => [i.id, i]));
   const total = count ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
@@ -160,6 +172,11 @@ export default async function LeadsPage({
         </Link>
       </div>
 
+      {view === "action" && (
+        <p className="mb-3 rounded-xl border border-line bg-sunken px-4 py-3 text-sm text-muted">
+          Open leads that need something done now: missed follow-ups, spoke with nothing planned, decks or interest going cold, reviews with no outcome. Each shows what to do.
+        </p>
+      )}
       {view === "junk" && (
         <p className="mb-3 rounded-xl border border-line bg-sunken px-4 py-3 text-sm text-muted">
           Junk leads are kept out of every other view and the caller&apos;s list, but still count in reports and conversion rates. Open one to restore it.
@@ -241,6 +258,11 @@ export default async function LeadsPage({
                   <a href={`tel:${lead.phone}`} className="hidden text-right text-sm tabular-nums text-muted hover:text-call md:block">
                     {lead.phone}
                   </a>
+                  {insights.get(lead.id) && (
+                    <span className="col-span-2 min-w-0 md:col-span-5">
+                      <JourneyLine insight={insights.get(lead.id)!} />
+                    </span>
+                  )}
                 </div>
               </li>
             );
