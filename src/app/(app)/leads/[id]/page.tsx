@@ -62,7 +62,7 @@ export default async function LeadDetailPage({
   searchParams: Promise<{ from?: string }>;
 }) {
   const [{ id }, { from }, { profile }] = await Promise.all([params, searchParams, getCurrentUserAndProfile()]);
-  const backHref = from && (from.startsWith("/leads") || from.startsWith("/today")) ? from : "/leads";
+  const backHref = from && (from.startsWith("/leads") || from.startsWith("/today") || from.startsWith("/pipeline")) ? from : "/leads";
   const isFounder = profile?.role === "founder";
   const supabase = await createClient();
 
