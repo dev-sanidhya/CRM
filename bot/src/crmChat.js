@@ -9,6 +9,7 @@ const SB_URL = process.env.SUPABASE_URL || '';
 const SB_KEY = process.env.SUPABASE_ANON_KEY || '';
 const pending = new Map(); // chatId -> { since, error }
 const seen = new Map(); // token -> { profile, until }
+let lastWhy = '';
 
 /** A stable bigint chat id for a profile, far away from Telegram ids. */
 export function chatIdFor(profileId) {
@@ -19,15 +20,15 @@ export function chatIdFor(profileId) {
 /** The CRM user behind this request, from their Supabase session token. */
 async function whoIs(req) {
   const token = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-  if (!token || !SB_URL || !SB_KEY) return null;
+  if (!token || !SB_URL || !SB_KEY) { lastWhy = !token ? 'no token' : 'no supabase config'; return null; }
   const hit = seen.get(token);
   if (hit && hit.until > Date.now()) return hit.profile;
   const r = await fetch(`${SB_URL}/auth/v1/user`, { headers: { apikey: SB_KEY, Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(8000) }).catch(() => null);
-  if (!r?.ok) return null;
+  if (!r?.ok) { lastWhy = `auth ${r?.status ?? 'unreachable'}`; return null; }
   const user = await r.json().catch(() => null);
   if (!user?.id) return null;
   const [profile] = await sql`select id, name, role from profiles where id = ${user.id}`;
-  if (!profile) return null;
+  if (!profile) { lastWhy = 'no profile'; return null; }
   seen.set(token, { profile, until: Date.now() + 5 * 60_000 });
   if (seen.size > 200) seen.delete(seen.keys().next().value);
   return profile;
@@ -73,7 +74,7 @@ export async function handleCrm(req, res, url) {
   if (!url.pathname.startsWith('/crm/')) return false;
   try {
     const who = await whoIs(req);
-    if (!who) { json(res, 401, { error: 'Jas could not confirm who you are. Refresh the page and try again.' }); return true; }
+    if (!who) { json(res, 401, { error: 'Jas could not confirm who you are. Refresh the page and try again.', why: lastWhy }); return true; }
     const chatId = chatIdFor(who.id);
 
     if (req.method === 'POST' && url.pathname === '/crm/ask') {
