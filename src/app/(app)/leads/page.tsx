@@ -172,7 +172,7 @@ export default async function LeadsPage({
       )}
       {!leads || leads.length === 0 ? (
         <div className="rounded-2xl border border-line bg-surface p-10 text-center text-sm text-muted">
-          {q ? "No leads match that search." : "Nothing here yet. Import a sheet to get started."}
+          {q ? "No leads match that search." : view === "junk" ? "Nothing in junk. Ask Jas to clean up, or move a lead here from its page." : view === "revisit" ? "No leads to pitch later yet. Set a revisit date on a lead, or ask Jas." : "Nothing here yet. Import a sheet to get started."}
         </div>
       ) : (
         <ul className="overflow-hidden rounded-2xl border border-line bg-surface">
