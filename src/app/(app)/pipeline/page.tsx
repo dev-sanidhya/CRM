@@ -7,6 +7,7 @@ import { CategoryTabs } from "@/components/CategoryTabs";
 import { outcomeLabel } from "@/lib/outcomes";
 import { formatWhen } from "@/lib/time";
 import type { Insight } from "@/components/lead/Journey";
+import { OpenOnHash } from "@/components/pipeline/OpenOnHash";
 
 type Row = Insight & { business_name: string; category: string };
 const GROUPS: Record<number, string> = {
@@ -201,6 +202,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
         </section>
       </div>
 
+      <OpenOnHash />
       <section className="mt-10">
         <h2 className="text-[15px] font-semibold text-ink">Every lead, by where it stopped</h2>
         <p className="mt-1 mb-4 text-sm text-muted">

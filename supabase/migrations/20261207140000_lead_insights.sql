@@ -145,7 +145,7 @@ cross join lateral (
           case when s.retry_at is not null then 'Back in the call list ' || s.d else 'Try again at a different time of day' end
         when s.attempt_count = 0 then 'Waiting in the call list'
         when s.next_follow_up is not null then
-          'Next: ' || case s.next_kind when 'callback' then 'callback' else 'follow-up' end || ' ' || s.d
+          case s.next_kind when 'callback' then 'Callback on ' else 'Follow-up on ' end || s.d
         else 'Keep going'
       end as hint
   ) c
