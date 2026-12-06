@@ -6,6 +6,25 @@ import { getCategories, resolveCategory } from "@/lib/categories";
 import { CategoryTabs } from "@/components/CategoryTabs";
 import { outcomeLabel } from "@/lib/outcomes";
 import { formatWhen } from "@/lib/time";
+import type { Insight } from "@/components/lead/Journey";
+
+type Row = Insight & { business_name: string; category: string };
+const GROUPS: Record<number, string> = {
+  1: "Not called yet",
+  2: "Called, never picked up",
+  3: "Spoke, not interested yet",
+  4: "Interested / deck sent",
+  5: "Review booked",
+  6: "Review held",
+  7: "Good fit",
+  8: "Won",
+};
+const STATE_ORDER = ["stuck", "active", "later", "won", "closed", "junk"];
+const STATE_CHIP: Record<string, string> = {
+  stuck: "bg-lost-soft text-lost", active: "bg-call-soft text-call", later: "bg-amber-soft text-amber",
+  won: "bg-call-soft text-call", closed: "bg-sunken text-muted", junk: "bg-sunken text-faint",
+};
+const STATE_NAME: Record<string, string> = { stuck: "Needs action", active: "Moving", later: "Pitch later", won: "Won", closed: "Closed", junk: "Junk" };
 
 type Funnel = {
   total: number; called: number; spoke: number; interested: number; booked: number; held: number; fit: number; won: number;
@@ -39,10 +58,17 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
   const category = await resolveCategory(cat, categories);
   const days = RANGES.find((r) => String(r.days) === daysParam)?.days ?? 0;
   const supabase = await createClient();
-  const [{ data: f }, { data: s }] = await Promise.all([
+  let iq = supabase.from("lead_insights").select("id, business_name, category, step, state, cause, hint, tone, tip, days_silent").limit(5000);
+  if (category !== "all") iq = iq.eq("category", category);
+  const [{ data: f }, { data: s }, { data: all }] = await Promise.all([
     supabase.rpc("get_funnel", { p_days: days || null, p_category: category === "all" ? null : category }),
     supabase.rpc("get_slipping", { p_category: category === "all" ? null : category }),
+    iq,
   ]);
+  const everyLead = (all ?? []) as Row[];
+  const byStep = new Map<number, Row[]>();
+  for (const r of everyLead) byStep.set(r.step, [...(byStep.get(r.step) ?? []), r]);
+  for (const list of byStep.values()) list.sort((a, b) => STATE_ORDER.indexOf(a.state) - STATE_ORDER.indexOf(b.state) || b.days_silent - a.days_silent);
   const funnel = f as Funnel | null;
   const slipping = (s ?? []) as Slip[];
 
@@ -109,10 +135,11 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
                       <span className="-mt-1 text-ink">▾</span>
                     </div>
                     {st.drop > 0 ? (
-                      <div className="my-1 flex w-1/2 items-center rounded-xl border border-lost/40 bg-surface px-3 py-2 text-sm">
+                      <a href={`#step-${i}`} className="my-1 flex w-1/2 items-center rounded-xl border border-lost/40 bg-surface px-3 py-2 text-sm hover:border-lost">
                         <span className="mr-2 font-semibold tabular-nums text-lost">−{st.drop}</span>
                         <span className="text-muted">{st.why}</span>
-                      </div>
+                        <span className="ml-auto pl-2 text-xs text-faint">See</span>
+                      </a>
                     ) : (
                       <div className="w-1/2" />
                     )}
@@ -173,6 +200,50 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
           </div>
         </section>
       </div>
+
+      <section className="mt-10">
+        <h2 className="text-[15px] font-semibold text-ink">Every lead, by where it stopped</h2>
+        <p className="mt-1 mb-4 text-sm text-muted">
+          Each lead with what is going on and the one next thing to do. Leads that need action come first in every group.
+        </p>
+        <div className="space-y-3">
+          {[1, 2, 3, 4, 5, 6, 7, 8].map((step) => {
+            const list = byStep.get(step) ?? [];
+            if (!list.length) return null;
+            const stuck = list.filter((r) => r.state === "stuck").length;
+            return (
+              <details key={step} id={`step-${step}`} className="group scroll-mt-20 overflow-hidden rounded-2xl border border-line bg-surface" open={stuck > 0}>
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3">
+                  <span className="text-sm font-semibold text-ink">
+                    {GROUPS[step]} <span className="font-normal tabular-nums text-muted">{list.length}</span>
+                  </span>
+                  <span className="flex items-center gap-2 text-xs">
+                    {stuck > 0 && <span className="rounded-md bg-lost-soft px-2 py-0.5 font-medium text-lost">{stuck} need action</span>}
+                    <span className="text-faint group-open:hidden">Show</span>
+                    <span className="hidden text-faint group-open:inline">Hide</span>
+                  </span>
+                </summary>
+                <ul className="border-t border-line">
+                  {list.map((r) => (
+                    <li key={r.id} className="border-b border-line last:border-0">
+                      <Link href={`/leads/${r.id}?from=%2Fpipeline`} className="block px-4 py-2.5 hover:bg-sunken">
+                        <span className="flex items-center gap-2">
+                          <span className="min-w-0 truncate text-sm font-medium text-ink">{r.business_name}</span>
+                          <span className={`shrink-0 rounded-md px-1.5 py-px text-[11px] font-medium ${STATE_CHIP[r.state]}`}>{STATE_NAME[r.state]}</span>
+                        </span>
+                        <span className="mt-0.5 block text-xs">
+                          <span className={r.tone === "bad" ? "font-medium text-lost" : r.tone === "warn" ? "font-medium text-amber" : "text-muted"}>{r.cause}</span>
+                          <span className="text-faint"> · Next: {r.hint}</span>
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            );
+          })}
+        </div>
+      </section>
     </div>
   );
 }
