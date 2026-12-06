@@ -12,6 +12,7 @@ import { HistoryList, type HistoryEntry } from "@/components/lead/HistoryList";
 import { AutoSubmitSelect } from "@/components/lead/AutoSubmitSelect";
 import { addNote, changeCategory, changeStage, completeReminder, reassignLead, setDeckSent, setJunk, setLossReason, setPriceHeard, setReviewOutcome, setRevisit, setTeamSize } from "./actions";
 import { AutoSubmitNumber } from "@/components/lead/AutoSubmitNumber";
+import { JourneyCard, type Insight } from "@/components/lead/Journey";
 import { LOSS_REASONS, REVIEW_OUTCOMES } from "@/lib/outcomes";
 import { getCategories } from "@/lib/categories";
 import { VersionHistory, type Version } from "@/components/lead/VersionHistory";
@@ -20,39 +21,6 @@ const JUNK_LABEL: Record<string, string> = {
   wrong_number: "Wrong number", do_not_call: "Do not call", lost: "Lost, no reason to return", unreachable: "Never reachable",
   bad_phone: "Invalid phone", duplicate: "Duplicate", not_a_fit: "Not a fit", other: "Other",
 };
-
-type NextStep = { title: string; detail?: string; tone: "ok" | "warn" | "bad" };
-const KIND_LABEL: Record<string, string> = { follow_up: "Follow-up", callback: "Callback", demo: "Review" };
-
-/** What happens next with this lead, or the warning that nothing does. Same rules as Jas's lead health. */
-function nextStep(
-  lead: { closed_at: string | null; junk_at?: string | null; stage: string; attempt_count: number; details_sent_at: string | null; last_called_at: string | null; last_outcome: string | null; retry_at: string | null; review_outcome?: string | null },
-  reminders: { due_at: string; kind: string | null }[],
-): NextStep | null {
-  if (lead.closed_at || lead.junk_at || lead.stage === "won" || lead.stage === "lost") return null;
-  const now = Date.now();
-  const silent = lead.last_called_at ? Math.floor((now - new Date(lead.last_called_at).getTime()) / 86_400_000) : null;
-  const review = reminders.find((r) => r.kind === "demo" && new Date(r.due_at).getTime() > now - 2 * 3_600_000);
-  const next = reminders.find((r) => r.kind !== "demo");
-  if (lead.stage === "meeting_booked" && !review && !lead.review_outcome) {
-    return { title: "Review time has passed, no outcome logged", detail: "A founder should mark it fit, not fit or no-show", tone: "warn" };
-  }
-  if (review) return { title: `Review ${formatWhen(review.due_at)}`, detail: "Call the day before to confirm they will join", tone: "ok" };
-  if (next && new Date(next.due_at).getTime() < now - 2 * 3_600_000) {
-    return { title: `${KIND_LABEL[next.kind ?? "follow_up"] ?? "Follow-up"} missed, was ${formatWhen(next.due_at)}`, detail: "Call today or set a new date", tone: "bad" };
-  }
-  const far = !next || new Date(next.due_at).getTime() > now + 2 * 86_400_000;
-  if (lead.details_sent_at && silent != null && silent >= 4 && far) {
-    return { title: `Deck sent ${formatAgo(lead.details_sent_at)}, ${silent} days silent`, detail: next ? `Next follow-up only ${formatWhen(next.due_at)}. Call sooner` : "Set a follow-up so this lead isn't lost", tone: "warn" };
-  }
-  if ((lead.last_outcome === "interested" || lead.last_outcome === "callback") && silent != null && silent >= 7 && far) {
-    return { title: `Was interested, ${silent} days silent`, detail: "Call this week before it goes cold", tone: "warn" };
-  }
-  if (next) return { title: `Next: ${KIND_LABEL[next.kind ?? "follow_up"] ?? "Follow-up"} ${formatWhen(next.due_at)}`, tone: "ok" };
-  if (lead.retry_at) return { title: `Back in the call list ${formatWhen(lead.retry_at)}`, tone: "ok" };
-  if (lead.attempt_count > 0) return { title: "Nothing planned next", detail: "Set a follow-up so this lead isn't lost", tone: "bad" };
-  return null;
-}
 
 export default async function LeadDetailPage({
   params,
@@ -67,7 +35,7 @@ export default async function LeadDetailPage({
   const supabase = await createClient();
 
   // Everything in parallel: one round trip's worth of waiting.
-  const [{ data: lead }, { data: activities }, { data: reminders }, { data: people }, { data: versions }, { data: allPeople }, categories] = await Promise.all([
+  const [{ data: lead }, { data: activities }, { data: reminders }, { data: people }, { data: versions }, { data: allPeople }, categories, { data: insight }] = await Promise.all([
     supabase.from("leads").select("*").eq("id", id).maybeSingle(),
     supabase
       .from("activities")
@@ -85,6 +53,7 @@ export default async function LeadDetailPage({
       .limit(200),
     supabase.from("profiles").select("id, name"),
     getCategories(),
+    supabase.from("lead_insights").select("*").eq("id", id).maybeSingle(),
   ]);
 
   if (!lead) notFound();
@@ -159,17 +128,11 @@ export default async function LeadDetailPage({
         )}
       </header>
 
-      {(() => {
-        const ns = nextStep(lead, reminders ?? []);
-        if (!ns) return null;
-        const tone = ns.tone === "bad" ? "border-lost/30 bg-lost-soft text-lost" : ns.tone === "warn" ? "border-amber/30 bg-amber-soft text-amber" : "border-call/30 bg-call-soft text-call";
-        return (
-          <div className={`mb-4 rounded-xl border px-4 py-2.5 text-sm ${tone}`}>
-            <span className="font-semibold">{ns.title}</span>
-            {ns.detail && <span className="opacity-90">. {ns.detail}</span>}
-          </div>
-        );
-      })()}
+      {insight && (
+        <div className="mb-4">
+          <JourneyCard insight={insight as Insight} />
+        </div>
+      )}
 
       <div className="mb-6">
         <LeadCallActions
