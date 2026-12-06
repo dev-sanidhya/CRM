@@ -73,7 +73,7 @@ export async function handleCrm(req, res, url) {
   if (!url.pathname.startsWith('/crm/')) return false;
   try {
     const who = await whoIs(req);
-    if (!who) { json(res, 401, { error: 'Please sign in again.' }); return true; }
+    if (!who) { json(res, 401, { error: 'Jas could not confirm who you are. Refresh the page and try again.' }); return true; }
     const chatId = chatIdFor(who.id);
 
     if (req.method === 'POST' && url.pathname === '/crm/ask') {
