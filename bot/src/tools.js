@@ -140,7 +140,10 @@ async function leadDossier(q) {
   };
 }
 
-export function crmTools() {
+// Tables the caller's chat must never read through run_sql: Jas's own memory and the founders' chats.
+const PRIVATE_SQL = /\b(botw\s*\.|bot_messages|bot_state|memory_facts|chat_summaries|lead_research|agent_runs|pg_|information_schema)/i;
+
+export function crmTools({ caller = false } = {}) {
   return [
     tool('get_time', 'Current date and time in IST (today, yesterday).', {}, async () => ok(clockBlock())),
 
@@ -180,6 +183,7 @@ export function crmTools() {
       'Run one read-only SELECT (or WITH ... SELECT) on the CRM database for anything the other tools do not cover. Use IST conversions. Returns at most `limit` rows (default 200).',
       { query: z.string(), limit: z.number().int().min(1).max(500).optional() },
       safe(async ({ query, limit }) => {
+        if (caller && PRIVATE_SQL.test(query)) return { content: [{ type: 'text', text: 'ERROR: That data is for the founders only.' }], isError: true };
         const rows = await readOnlyQuery(query, limit);
         return ok({ rows: rows.length, data: rows });
       })),

@@ -12,10 +12,13 @@ import { voiceOf, voiceEnabled, transcribe, MAX_VOICE_SECONDS } from './voice.js
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
 
 // BOT_FOUNDERS="Sanidhya:CODE1,Atharva:CODE2"
-export const FOUNDERS = String(process.env.BOT_FOUNDERS || '')
+const codes = (v) => String(v || '')
   .split(',').map((s) => s.trim()).filter(Boolean)
   .map((s) => { const i = s.indexOf(':'); return { name: s.slice(0, i).trim(), code: s.slice(i + 1).trim() }; })
   .filter((f) => f.name && f.code);
+export const FOUNDERS = codes(process.env.BOT_FOUNDERS);
+// BOT_CALLERS="Diksha:CODE": callers get quick, read-only help on leads in a private chat.
+export const CALLERS = codes(process.env.BOT_CALLERS);
 
 let me = null; // the bot's own Telegram user
 
@@ -71,16 +74,18 @@ export async function send(chatId, text, replyTo = null) {
 }
 
 // ---- who is linked ----
-// people: [{ name, user_id, chat_id (their private chat), linked_at }]
+// people: [{ name, user_id, chat_id (their private chat), linked_at, role ('founder' when missing | 'caller') }]
 // groups: [{ chat_id, title, enabled_by, at }]
 export const people = async () => (await getState('people', [])) || [];
 export const groups = async () => (await getState('groups', [])) || [];
 const personFor = async (userId) => (await people()).find((p) => p.user_id === userId) || null;
+const isCaller = (p) => p?.role === 'caller';
+const founders = async () => (await people()).filter((p) => !isCaller(p));
 
 /** Where the daily update goes: the founders' group(s) if any, else each founder privately. */
 export async function broadcast(text, files = []) {
   const g = await groups();
-  const targets = g.length ? g.map((x) => x.chat_id) : (await people()).map((p) => p.chat_id).filter(Boolean);
+  const targets = g.length ? g.map((x) => x.chat_id) : (await founders()).map((p) => p.chat_id).filter(Boolean);
   for (const chatId of targets) {
     try {
       await send(chatId, text);
@@ -91,7 +96,7 @@ export async function broadcast(text, files = []) {
   return targets.length;
 }
 export async function hasAudience() {
-  return (await groups()).length > 0 || (await people()).some((p) => p.chat_id);
+  return (await groups()).length > 0 || (await founders()).some((p) => p.chat_id);
 }
 
 function typingLoop(chatId) {
@@ -109,9 +114,19 @@ const help = (username, inGroup) => `I'm Jas, the Aperture CRM analyst. ${inGrou
 
 Commands: /report (today's update now), /reset (forget this chat's history), /help`;
 
+const callerHelp = (name) => `Hi ${name}, I'm Jas. Ask me anything about a lead and I'll help you quickly, by text or voice note. For example:
+- What happened with Global Tree, and what should I say when I call?
+- Who should I call first today?
+- Research Studio Square before my call
+- They said "we already have a CRM". How do I answer?
+
+I can read the CRM but I don't change it: log your calls in the CRM as usual. /reset starts this chat fresh.`;
+
 async function link(msg, code) {
-  const founder = FOUNDERS.find((f) => f.code === code);
+  const caller = CALLERS.find((f) => f.code === code);
+  const founder = FOUNDERS.find((f) => f.code === code) || caller;
   if (!founder) return null;
+  if (caller && msg.chat.type !== 'private') return null; // callers only talk to Jas privately
   const list = await people();
   const others = list.filter((p) => p.name !== founder.name && p.user_id !== msg.from.id);
   const entry = {
@@ -119,6 +134,7 @@ async function link(msg, code) {
     user_id: msg.from.id,
     chat_id: msg.chat.type === 'private' ? msg.chat.id : (list.find((p) => p.name === founder.name)?.chat_id ?? null),
     linked_at: new Date().toISOString(),
+    role: caller ? 'caller' : 'founder',
   };
   await setState('people', [...others, entry]);
   return entry;
@@ -146,7 +162,7 @@ export async function handleUpdate(update) {
 
   // Bot added to a group: enable it only if a linked founder added it.
   if (inGroup && Array.isArray(msg.new_chat_members) && msg.new_chat_members.some((u) => u.id === bot.id)) {
-    if (!person) return send(chat.id, 'I only work for the Aperture founders. A founder needs to link first: message me privately with /start and your code.');
+    if (!person || isCaller(person)) return send(chat.id, 'I only work for the Aperture founders. A founder needs to link first: message me privately with /start and your code.');
     await enableGroup(chat, person);
     return send(chat.id, `Thank you, Sir. I'm set up for this group: the daily update will come here at 7:00 pm IST.\n\n${help(bot.username, true)}`);
   }
@@ -161,14 +177,20 @@ export async function handleUpdate(update) {
       const linked = await link(msg, arg);
       if (!linked) return send(chat.id, 'That code is not right. Check it and send /start followed by your code.');
       if (inGroup) await enableGroup(chat, linked);
+      if (isCaller(linked)) return send(chat.id, `Linked. Welcome, ${linked.name}.\n\n${callerHelp(linked.name)}`);
       return send(chat.id, `Linked. Welcome, Sir.\n\n${help(bot.username, inGroup)}`, inGroup ? msg.message_id : null);
     }
-    if (person) return send(chat.id, `You're already linked, Sir.\n\n${help(bot.username, inGroup)}`);
+    if (person) return send(chat.id, isCaller(person) ? `You're already linked, ${person.name}.\n\n${callerHelp(person.name)}` : `You're already linked, Sir.\n\n${help(bot.username, inGroup)}`);
     return inGroup ? null : send(chat.id, 'This bot is private. Send /start followed by your personal code.');
   }
 
   // Everyone else is ignored (silently in groups).
   if (!person) return inGroup ? null : send(chat.id, 'This bot is private. Send /start followed by your personal code.');
+  // Callers use Jas only in their own private chat, and only for help on leads.
+  const caller = isCaller(person);
+  if (caller && inGroup) return;
+  if (caller && (cmd === 'report' || cmd === 'enable')) return send(chat.id, `That's for the founders, ${person.name}. Ask me about any lead instead.`);
+  if (caller && cmd === 'help') return send(chat.id, callerHelp(person.name));
 
   if (inGroup) {
     const g = await groups();
@@ -179,7 +201,7 @@ export async function handleUpdate(update) {
   }
 
   if (cmd === 'help') return send(chat.id, help(bot.username, inGroup));
-  if (cmd === 'reset') { await resetChat(chat.id); return send(chat.id, 'Done, Boss. Starting fresh in this chat. I still remember the pinned facts, and older messages stay searchable if you need them.'); }
+  if (cmd === 'reset') { await resetChat(chat.id); return send(chat.id, caller ? `Done, ${person.name}. Starting fresh.` : 'Done, Boss. Starting fresh in this chat. I still remember the pinned facts, and older messages stay searchable if you need them.'); }
 
   // Remember every file sent here (even without a mention), so it can be read later on request.
   const ownFile = attachmentOf(msg);
@@ -248,10 +270,10 @@ export async function handleUpdate(update) {
   try {
     const isReport = cmd === 'report';
     if (!isReport) await saveMessage(chat.id, 'user', `[${person.name}]${heard ? ' (voice note)' : ''} ${text}`);
-    const everyone = (await people()).map((p) => p.name);
+    const everyone = (await founders()).map((p) => p.name);
     const out = await runAgent(isReport
       ? { task: DIGEST_TASK, speaker: person.name, inGroup, everyone }
-      : { task: `Answer ${person.name}'s latest message. Use the CRM tools; your final text is sent to the chat on Telegram.${heard ? ' It includes a voice note that was transcribed automatically for you (you do get voice notes as text now): company names may be misspelt or split (e.g. "story biz" for StoryBizz), so match leads loosely, and if you are unsure what was said or which lead is meant, ask before changing anything.' : ''}`, chatId: chat.id, speaker: person.name, inGroup, everyone });
+      : { task: `Answer ${person.name}'s latest message. Use the CRM tools; your final text is sent to the chat on Telegram.${heard ? ' It includes a voice note that was transcribed automatically for you (you do get voice notes as text now): company names may be misspelt or split (e.g. "story biz" for StoryBizz), so match leads loosely, and if you are unsure what was said or which lead is meant, ask before changing anything.' : ''}`, chatId: chat.id, speaker: person.name, inGroup, everyone, role: caller ? 'caller' : 'founder' });
     stop();
     const reply = heard ? `Heard: "${heard.length > 300 ? `${heard.slice(0, 300)}...` : heard}"\n\n${out.text}` : out.text;
     await send(chat.id, reply, replyTo);

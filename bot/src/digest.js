@@ -20,7 +20,7 @@ export async function sendDailyUpdate({ force = false } = {}) {
   // Claim the day atomically: if Render's scheduler and the GitHub backup fire together, only one sends.
   if (!(await claimState('last_digest_day', day)) && !force) return { skipped: 'already sent today', day };
   try {
-    const everyone = (await people()).map((p) => p.name);
+    const everyone = (await people()).filter((p) => p.role !== 'caller').map((p) => p.name);
     // Sunday: no calling, so a short look-ahead instead of the day's numbers.
     const task = istParts().weekday === 'Sun' ? SUNDAY_TASK : DIGEST_TASK;
     const out = await runAgent({ task, inGroup: true, everyone, kind: task === SUNDAY_TASK ? 'sunday' : 'daily' });

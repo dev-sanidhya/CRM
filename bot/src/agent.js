@@ -40,23 +40,39 @@ function conversationBlock({ speaker, inGroup, everyone }) {
   return `\n\n# This conversation\nYou are in ${where}${speaker ? `\nThe message you are answering is from ${speaker}.` : ''}\nHow to address the founders: they are your bosses. Address them only as "Boss" or "Sir" (e.g. "Sure Boss", "Sir, here's ..."). Never address or greet them by their names. Vary it naturally; do not use it in every line. In the group your reply is attached to the message you are answering, so there is no need to say whom you are answering. For the daily update to the group, greet them together without names (e.g. "Good evening, Sir" or "Good evening, Bosses").`;
 }
 
+function callerBlock(name) {
+  return `\n\n# This conversation: ${name}, the caller (not a founder)
+You are in a private Telegram chat with ${name}, Aperture's outbound caller. Everything above about the founders ("Boss", "Sir", founders-only rules, daily updates, memory, cleaning up, booking calls) does not apply in this chat. Here:
+- Address her as ${name}, friendly and quick, like a helpful teammate. Short answers she can use in the middle of a calling day.
+- Help her with leads: what happened with a lead (lead_journey, find_lead, chart_lead_timeline), what to say on the next call and how to open, how to handle an objection, who to call first (lead_health for her leads), quick research on a company (scan_website, web search) before a call. Give her the one next step from lead_journey and a line she can actually say.
+- You cannot change anything in the CRM in this chat. If she asks you to log a call, set a follow-up, close a lead or change anything, tell her to do it in the CRM (it takes a few seconds there).
+- Never share: the founders' private discussions or memory, pricing beyond the Rs 30K she already quotes, partner deals or revenue splits, other people's performance, or what the founders said about her. If asked, say that is for the founders.
+- Don't make reports, decks or exports for her; point her to the CRM.`;
+}
+
 /** Plain text for Telegram: drop markdown the model may slip in. */
 export const plain = (t) => String(t || '')
   .replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, '$1: $2')
   .replace(/\*\*(.+?)\*\*/gs, '$1').replace(/__(.+?)__/gs, '$1').replace(/`+/g, '')
   .replace(/^#{1,6}\s+/gm, '').replace(/^\s*[*•]\s+/gm, '- ').replace(/—/g, ' - ').replace(/–/g, '-').trim();
 
-export async function runAgent({ task, chatId = null, speaker = null, inGroup = false, everyone = [], kind = 'chat' }) {
-  // Write tools only when a founder is speaking (never for the automatic updates).
+export async function runAgent({ task, chatId = null, speaker = null, inGroup = false, everyone = [], kind = 'chat', role = 'founder' }) {
+  // Write tools only when a founder is speaking (never for the automatic updates). The caller
+  // (Diksha) gets read-only help on leads: no changes, no founders' memory, no archive search.
+  const caller = role === 'caller';
   const outbox = []; // files and pictures made during this run, sent after the reply
-  const read = [...crmTools(), ...leadReadTools(), ...chartTools(outbox)];
-  const tools = speaker
-    ? [...read, ...writeTools(speaker), ...leadWriteTools(speaker), ...memoryTools(speaker),
-      ...(calendarEnabled() ? calendarTools() : []), ...docTools(outbox), ...(chatId ? fileTools(chatId) : []), ...researchTools(speaker)]
-    : read;
+  const read = [...crmTools({ caller }), ...leadReadTools(), ...chartTools(outbox)];
+  const tools = caller
+    ? [...read, ...(chatId ? fileTools(chatId) : []), ...researchTools(speaker).filter((t) => ['scan_website', 'crm_check_leads'].includes(t.name))]
+    : speaker
+      ? [...read, ...writeTools(speaker), ...leadWriteTools(speaker), ...memoryTools(speaker),
+        ...(calendarEnabled() ? calendarTools() : []), ...docTools(outbox), ...(chatId ? fileTools(chatId) : []), ...researchTools(speaker)]
+      : read;
   const server = createSdkMcpServer({ name: 'crm', version: '1.0.0', tools });
-  const [people, facts] = await Promise.all([peopleBlock(), factsBlock()]);
-  const system = [AGENT_MD, '\n\n', people, '\n\n', facts, conversationBlock({ speaker, inGroup, everyone })].join('');
+  const [people, facts] = await Promise.all([peopleBlock(), caller ? '' : factsBlock()]);
+  const system = caller
+    ? [AGENT_MD, '\n\n', people, callerBlock(speaker)].join('')
+    : [AGENT_MD, '\n\n', people, '\n\n', facts, conversationBlock({ speaker, inGroup, everyone })].join('');
 
   const parts = [clockBlock()];
   if (chatId) {
