@@ -87,7 +87,8 @@ export function Sidebar({
               <Link
                 key={item.href}
                 href={item.href}
-                prefetch
+                target={item.href.startsWith("http") ? "_blank" : undefined}
+                prefetch={!item.href.startsWith("http")}
                 className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors ${
                   active ? "bg-canvas text-ink" : "text-muted hover:bg-sunken hover:text-ink"
                 }`}
@@ -146,7 +147,8 @@ export function Sidebar({
             <Link
               key={item.href}
               href={item.href}
-              prefetch
+              target={item.href.startsWith("http") ? "_blank" : undefined}
+              prefetch={!item.href.startsWith("http")}
               className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${
                 active ? "text-ink" : "text-faint"
               }`}
