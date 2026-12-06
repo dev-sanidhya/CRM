@@ -21,62 +21,36 @@ const TONE_BOX: Record<Insight["tone"], string> = {
   bad: "border-lost/30 bg-lost-soft",
   muted: "border-line bg-sunken",
 };
-const STATE_LABEL: Record<Insight["state"], string> = {
-  active: "Moving", stuck: "Needs action", closed: "Closed", later: "Pitch later", won: "Won", junk: "Junk",
-};
-
 function stopped(i: Insight) {
   return i.state === "closed" || i.state === "junk";
 }
 
-/** Full version for the lead page: the flow, then cause and hint. */
-export function JourneyCard({ insight }: { insight: Insight }) {
-  const reached = insight.step - 1; // number of journey steps reached (0..7)
+/** Lead page: the one next step, why, and a thin progress bar. */
+export function JourneyCard({ insight, jasHref }: { insight: Insight; jasHref?: string }) {
+  const reached = insight.step - 1; // journey steps reached (0..7)
   const end = stopped(insight);
+  const current = reached ? JOURNEY[reached - 1] : "Not called yet";
+  const bar = insight.tone === "bad" ? "bg-lost" : insight.tone === "warn" ? "bg-amber" : insight.tone === "muted" ? "bg-muted" : "bg-call";
   return (
     <section className={`rounded-2xl border p-4 ${TONE_BOX[insight.tone]}`}>
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <span className="text-xs font-medium uppercase tracking-wide text-faint">Where this lead is</span>
-        <span className={`rounded-md bg-surface px-2 py-0.5 text-xs font-semibold ${TONE_TEXT[insight.tone]}`}>{STATE_LABEL[insight.state]}</span>
+      <p className={`text-xs font-semibold uppercase tracking-wide ${TONE_TEXT[insight.tone]}`}>{end || insight.state === "won" ? insight.cause : "Next step"}</p>
+      <p className="mt-1 text-[17px] font-semibold leading-snug text-ink">{insight.hint}</p>
+      {!(end || insight.state === "won") && <p className="mt-0.5 text-sm text-muted">{insight.cause}</p>}
+      <div className="mt-3 flex gap-1" aria-hidden>
+        {JOURNEY.map((label, i) => (
+          <span key={label} className={`h-1.5 flex-1 rounded-full ${i < reached ? bar : end && i === reached ? "bg-lost/30" : "bg-surface"}`} />
+        ))}
       </div>
-      <ol className="flex items-start">
-        {JOURNEY.map((label, i) => {
-          const done = i < reached;
-          const current = i === reached - 1;
-          const dropHere = end && i === reached; // the step it never got to
-          const dot = done
-            ? current
-              ? insight.tone === "bad"
-                ? "bg-lost"
-                : insight.tone === "warn"
-                  ? "bg-amber"
-                  : "bg-ink"
-              : "bg-ink"
-            : dropHere
-              ? "border-2 border-lost bg-surface"
-              : "border-2 border-line-strong bg-surface";
-          return (
-            <li key={label} className="flex min-w-0 flex-1 flex-col items-center">
-              <div className="flex w-full items-center">
-                <div className={`h-0.5 flex-1 ${i === 0 ? "opacity-0" : done || current ? "bg-ink" : "bg-line-strong"}`} />
-                <div className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${dot}`}>
-                  {dropHere && <span className="text-[11px] font-bold leading-none text-lost">✕</span>}
-                </div>
-                <div className={`h-0.5 flex-1 ${i === JOURNEY.length - 1 ? "opacity-0" : i < reached - 1 ? "bg-ink" : "bg-line-strong"}`} />
-              </div>
-              <span className={`mt-1.5 px-0.5 text-center text-[10px] leading-tight sm:text-[11px] ${current ? "font-semibold text-ink" : done ? "text-ink" : "text-faint"}`}>
-                {label}
-              </span>
-            </li>
-          );
-        })}
-      </ol>
-      <p className={`mt-4 text-[15px] font-semibold ${TONE_TEXT[insight.tone]}`}>{insight.cause}</p>
-      <p className="mt-0.5 text-sm text-ink">
-        <span className="text-faint">Next: </span>
-        {insight.hint}
-      </p>
-      {insight.tip && <p className="mt-1 text-xs text-muted">Tip: {insight.tip}</p>}
+      <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-muted">
+        <span>
+          {current} <span className="text-faint">· step {reached} of {JOURNEY.length}</span>
+        </span>
+        {jasHref && (
+          <a href={jasHref} target="_blank" rel="noreferrer" className="font-medium text-ink underline-offset-2 hover:underline">
+            Ask Jas about this lead
+          </a>
+        )}
+      </div>
     </section>
   );
 }
@@ -86,7 +60,7 @@ export function JourneyLine({ insight }: { insight: Insight }) {
   const reached = insight.step - 1;
   const end = stopped(insight);
   return (
-    <span className="flex min-w-0 items-center gap-2 text-xs">
+    <span className="flex min-w-0 items-center gap-2 text-sm">
       <span className="flex shrink-0 items-center gap-0.5" aria-label={`Reached: ${reached ? JOURNEY[reached - 1] : "not called"}`}>
         {JOURNEY.map((label, i) => (
           <span
@@ -96,10 +70,7 @@ export function JourneyLine({ insight }: { insight: Insight }) {
           />
         ))}
       </span>
-      <span className={`min-w-0 truncate ${TONE_TEXT[insight.tone]}`}>
-        <span className="font-medium">{insight.cause}</span>
-        <span className="text-muted"> · {insight.hint}</span>
-      </span>
+      <span className={`min-w-0 truncate ${insight.tone === "ok" || insight.tone === "muted" ? "text-muted" : `font-medium ${TONE_TEXT[insight.tone]}`}`}>{insight.cause}</span>
     </span>
   );
 }

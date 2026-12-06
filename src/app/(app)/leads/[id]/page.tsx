@@ -4,8 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getCurrentUserAndProfile } from "@/lib/profile";
 import { StagePill } from "@/components/StagePill";
 import { STAGES, STAGE_LABELS, type Stage } from "@/lib/stages";
-import { outcomeLabel } from "@/lib/outcomes";
-import { formatAgo, formatWhen } from "@/lib/time";
+import { formatWhen } from "@/lib/time";
 import { scriptLines } from "@/lib/queue";
 import { LeadCallActions } from "@/components/lead/LeadCallActions";
 import { HistoryList, type HistoryEntry } from "@/components/lead/HistoryList";
@@ -13,6 +12,7 @@ import { AutoSubmitSelect } from "@/components/lead/AutoSubmitSelect";
 import { addNote, changeCategory, changeStage, completeReminder, reassignLead, setDeckSent, setJunk, setLossReason, setPriceHeard, setReviewOutcome, setRevisit, setTeamSize } from "./actions";
 import { AutoSubmitNumber } from "@/components/lead/AutoSubmitNumber";
 import { JourneyCard, type Insight } from "@/components/lead/Journey";
+import { jasLink } from "@/lib/jas";
 import { LOSS_REASONS, REVIEW_OUTCOMES } from "@/lib/outcomes";
 import { getCategories } from "@/lib/categories";
 import { VersionHistory, type Version } from "@/components/lead/VersionHistory";
@@ -88,26 +88,17 @@ export default async function LeadDetailPage({
         <div className="flex flex-wrap items-center gap-2.5">
           <h1 className="text-2xl font-semibold tracking-tight text-ink">{lead.business_name}</h1>
           <StagePill stage={lead.stage as Stage} />
-          {lead.details_sent_at && (
-            <span className="rounded-md bg-deck-soft px-2 py-0.5 text-xs font-medium text-deck">Deck sent {formatWhen(lead.details_sent_at)}</span>
-          )}
         </div>
         <p className="mt-1 text-sm text-muted">
-          {[lead.city, lead.phone].filter(Boolean).join(", ")}
+          {[lead.city, lead.attempt_count > 0 ? `${lead.attempt_count} call${lead.attempt_count === 1 ? "" : "s"}` : "not called yet"].filter(Boolean).join(" · ")}
           {lead.website && (
             <>
-              {"  "}
-              <a href={lead.website} target="_blank" rel="noreferrer" className="text-demo hover:underline">
+              {" · "}
+              <a href={/^https?:/.test(lead.website) ? lead.website : `https://${lead.website}`} target="_blank" rel="noreferrer" className="text-demo hover:underline">
                 {lead.website.replace(/^https?:\/\//, "").replace(/\/$/, "")}
               </a>
             </>
           )}
-        </p>
-        <p className="mt-1 text-sm text-faint">
-          {lead.attempt_count > 0
-            ? `${lead.attempt_count} call${lead.attempt_count === 1 ? "" : "s"}, last ${formatAgo(lead.last_called_at)}: ${outcomeLabel(lead.last_outcome)}`
-            : "Not called yet"}
-          {lead.retry_at && !lead.closed_at && `. Back in the list ${formatWhen(lead.retry_at)}`}
         </p>
         {lead.junk_at && (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-lost/30 bg-lost-soft px-4 py-2.5 text-sm text-lost">
@@ -130,7 +121,7 @@ export default async function LeadDetailPage({
 
       {insight && (
         <div className="mb-4">
-          <JourneyCard insight={insight as Insight} />
+          <JourneyCard insight={insight as Insight} jasHref={jasLink(lead.id)} />
         </div>
       )}
 
