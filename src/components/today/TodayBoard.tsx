@@ -751,7 +751,6 @@ function QueueItem({
   const due = row.due_at ? new Date(row.due_at) : null;
   const overdue = due && due.getTime() < sod;
   const later = due && due.getTime() > now + 2 * 60_000;
-  const tone = outcomeTone(row.last_outcome);
 
   return (
     <li
@@ -765,39 +764,31 @@ function QueueItem({
           {row.city && <span className="hidden shrink-0 text-sm text-faint sm:inline">{row.city}</span>}
           {categoryLabel && <span className="shrink-0 rounded-md border border-line px-1.5 py-px text-[11px] font-medium text-muted">{categoryLabel}</span>}
         </p>
-        <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
-          {row.section === "save" && row.why && (
-            <span className="rounded-md bg-lost-soft px-1.5 py-px text-xs font-medium text-lost">
-              {row.why === "no_next_step"
-                ? `Nothing planned, ${row.days_silent ?? 0}d silent`
-                : row.why === "deck_cold"
-                  ? `Deck going cold, ${row.days_silent ?? 0}d`
-                  : `Was interested, ${row.days_silent ?? 0}d silent`}
+        <p className="mt-0.5 flex min-w-0 items-center gap-2 text-sm">
+          {row.section === "save" && row.why ? (
+            <span className="shrink-0 font-medium text-lost">
+              {row.why === "no_next_step" ? "Nothing planned" : row.why === "deck_cold" ? "Deck going cold" : "Going quiet"}
             </span>
-          )}
-          {due && (
-            <span className={`font-medium ${overdue ? "text-lost" : "text-amber"}`}>
-              {overdue ? `Overdue, was ${formatWhen(due)}` : later ? `At ${formatTime(due)}` : `Due ${formatTime(due)}`}
+          ) : due ? (
+            <span className={`shrink-0 font-medium ${overdue ? "text-lost" : "text-amber"}`}>
+              {overdue ? `Overdue since ${formatWhen(due)}` : later ? formatTime(due) : `Due ${formatTime(due)}`}
             </span>
-          )}
-          {row.last_outcome && !(row.last_outcome === "details_sent" && row.details_sent_at) && (
-            <span className={`rounded-md px-1.5 py-px text-xs font-medium ${tone.soft}`}>{outcomeLabel(row.last_outcome)}</span>
-          )}
-          {row.last_called_at && <span className="text-faint">{formatAgo(row.last_called_at)}</span>}
-          {row.details_sent_at && (
-            <span className="rounded-md bg-deck-soft px-1.5 py-px text-xs font-medium text-deck">{`Deck sent ${formatAgo(row.details_sent_at)}`}</span>
-          )}
-          {row.attempt_count > 0 && <span className="text-faint">{`try ${row.attempt_count + 1}`}</span>}
-          {(row.due_note || (row.last_note && row.last_note !== outcomeLabel(row.last_outcome))) && (
-            <span className="min-w-0 truncate text-muted">{row.due_note || row.last_note}</span>
-          )}
-          {!row.last_outcome && !due && row.city && <span className="text-faint sm:hidden">{row.city}</span>}
+          ) : null}
+          <span className="min-w-0 truncate text-faint">
+            {[
+              row.last_outcome ? outcomeLabel(row.last_outcome) : row.city,
+              row.attempt_count > 0 ? `${row.attempt_count} call${row.attempt_count === 1 ? "" : "s"}` : null,
+              row.last_called_at ? formatAgo(row.last_called_at) : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
         </p>
-        {hint && row.attempt_count > 0 && hint.tone !== "ok" && (
-          <p className={`mt-0.5 truncate text-xs ${hint.tone === "bad" ? "text-lost" : hint.tone === "warn" ? "text-amber" : "text-muted"}`}>
-            Next: {hint.hint}
-          </p>
-        )}
+        {hint && row.attempt_count > 0 && hint.tone !== "ok" ? (
+          <p className={`mt-0.5 truncate text-sm ${hint.tone === "bad" ? "text-lost" : "text-amber"}`}>{hint.hint}</p>
+        ) : (row.due_note || (row.last_note && row.last_note !== outcomeLabel(row.last_outcome))) ? (
+          <p className="mt-0.5 truncate text-sm text-muted">{row.due_note || row.last_note}</p>
+        ) : null}
       </button>
       <button type="button" onClick={onLog} className="hidden shrink-0 rounded-lg px-3 py-2 text-sm font-medium text-muted hover:bg-line hover:text-ink sm:block">
         Log
