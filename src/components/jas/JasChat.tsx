@@ -107,7 +107,7 @@ export function JasChat({
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col">
-      <div className="space-y-3 pb-40">
+      <div className="space-y-3 pb-64 md:pb-48">
         {loaded && messages.length === 0 && !pending && (
           <div className="rounded-2xl border border-line bg-surface p-5 text-sm text-muted">
             <p className="text-[15px] font-semibold text-ink">Hi {name}, ask me anything about your leads.</p>
