@@ -8,6 +8,7 @@ import { handleUpdate, startPolling, tg } from './telegram.js';
 import { sendDailyUpdate } from './digest.js';
 import { istParts } from './time.js';
 import { syncReviews } from './reviewSync.js';
+import { handleCrm } from './crmChat.js';
 
 const HOOK_SECRET = process.env.DEMO_HOOK_SECRET || '';
 
@@ -47,6 +48,7 @@ const server = http.createServer(async (req, res) => {
     syncReviews('db hook').catch((e) => console.error('review sync failed', e));
     return;
   }
+  if (await handleCrm(req, res, url)) return;
   res.writeHead(404); res.end();
 });
 
