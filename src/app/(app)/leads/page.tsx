@@ -18,8 +18,15 @@ const VIEWS = [
   { key: "fresh", label: "Not called" },
   { key: "demos", label: "Reviews" },
   { key: "closed", label: "Closed" },
+  { key: "revisit", label: "Pitch later" },
   { key: "all", label: "All" },
+  { key: "junk", label: "Junk" },
 ] as const;
+
+const JUNK_LABEL: Record<string, string> = {
+  wrong_number: "Wrong number", do_not_call: "Do not call", lost: "Lost", unreachable: "Never reachable",
+  bad_phone: "Invalid phone", duplicate: "Duplicate", not_a_fit: "Not a fit", other: "Junk",
+};
 type View = (typeof VIEWS)[number]["key"];
 
 /** Team size filter (minimum people) and sort, the main qualifier. */
@@ -47,12 +54,15 @@ export default async function LeadsPage({
 
   let query = supabase
     .from("leads")
-    .select("id, business_name, phone, city, stage, attempt_count, last_called_at, last_outcome, last_note, details_sent_at, category, team_size, review_outcome, profiles:assigned_to(name)", {
+    .select("id, business_name, phone, city, stage, attempt_count, last_called_at, last_outcome, last_note, details_sent_at, category, team_size, review_outcome, junk_reason, revisit_at, profiles:assigned_to(name)", {
       count: "estimated",
     })
     .range(from, from + PAGE_SIZE - 1);
 
   if (category !== "all") query = query.eq("category", category);
+  // Junk stays out of every normal view (it still counts in KPIs); it only shows under Junk.
+  query = view === "junk" ? query.not("junk_at", "is", null) : query.is("junk_at", null);
+  if (view === "revisit") query = query.not("revisit_at", "is", null);
   if (view === "open") query = query.is("closed_at", null).not("stage", "in", "(won,lost)");
   if (view === "called") query = query.gt("attempt_count", 0);
   if (view === "fresh") query = query.eq("attempt_count", 0).is("closed_at", null);
@@ -64,6 +74,10 @@ export default async function LeadsPage({
 
   query = sortTeam
     ? query.order("team_size", { ascending: false, nullsFirst: false })
+    : view === "revisit"
+      ? query.order("revisit_at", { ascending: true })
+    : view === "junk"
+      ? query.order("junk_at", { ascending: false })
     : view === "deck"
       ? query.order("details_sent_at", { ascending: false })
       : view === "called" || view === "closed"
@@ -146,6 +160,16 @@ export default async function LeadsPage({
         </Link>
       </div>
 
+      {view === "junk" && (
+        <p className="mb-3 rounded-xl border border-line bg-sunken px-4 py-3 text-sm text-muted">
+          Junk leads are kept out of every other view and the caller&apos;s list, but still count in reports and conversion rates. Open one to restore it.
+        </p>
+      )}
+      {view === "revisit" && (
+        <p className="mb-3 rounded-xl border border-line bg-sunken px-4 py-3 text-sm text-muted">
+          Leads to pitch again later, soonest first. Jas reminds you when each one is due.
+        </p>
+      )}
       {!leads || leads.length === 0 ? (
         <div className="rounded-2xl border border-line bg-surface p-10 text-center text-sm text-muted">
           {q ? "No leads match that search." : "Nothing here yet. Import a sheet to get started."}
@@ -179,6 +203,14 @@ export default async function LeadsPage({
                       {lead.review_outcome && (
                         <span className={`rounded-md px-1.5 py-0.5 text-xs font-medium ${lead.review_outcome === "fit" ? "bg-call-soft text-call" : lead.review_outcome === "no_show" ? "bg-amber-soft text-amber" : "bg-lost-soft text-lost"}`}>
                           {reviewOutcomeLabel(lead.review_outcome)}
+                        </span>
+                      )}
+                      {lead.junk_reason && (
+                        <span className="rounded-md bg-lost-soft px-1.5 py-0.5 text-xs font-medium text-lost">{JUNK_LABEL[lead.junk_reason] ?? "Junk"}</span>
+                      )}
+                      {lead.revisit_at && (
+                        <span className="rounded-md bg-amber-soft px-1.5 py-0.5 text-xs font-medium text-amber" title="Pitch again on this date">
+                          Revisit {new Date(lead.revisit_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}
                         </span>
                       )}
                       {lead.team_size != null && (

@@ -121,3 +121,30 @@ export async function setTeamSize(leadId: string, formData: FormData) {
   await supabase.from("leads").update({ team_size: Number.isFinite(n) && n > 0 ? n : null }).eq("id", leadId);
   revalidatePath(`/leads/${leadId}`);
 }
+
+const JUNK_KEYS = ["wrong_number", "do_not_call", "lost", "unreachable", "bad_phone", "duplicate", "not_a_fit", "other"];
+
+/** Founders move a lead to junk (out of every normal view, still in KPIs) or restore it. */
+export async function setJunk(leadId: string, junk: boolean, formData: FormData) {
+  const v = String(formData.get("junk_reason") ?? "other");
+  const supabase = await createClient();
+  await supabase.rpc("set_lead_junk", { p_lead: leadId, p_junk: junk, p_reason: JUNK_KEYS.includes(v) ? v : "other" });
+  revalidatePath(`/leads/${leadId}`);
+  revalidatePath("/leads");
+}
+
+/** Pitch this lead again on a date (IST, 11:00), or clear it. */
+export async function setRevisit(leadId: string, formData: FormData) {
+  const date = String(formData.get("revisit_date") ?? "");
+  const note = String(formData.get("revisit_note") ?? "").trim();
+  const clear = formData.get("clear") === "1";
+  const supabase = await createClient();
+  if (clear || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    await supabase.from("leads").update({ revisit_at: null, revisit_note: null }).eq("id", leadId);
+  } else {
+    const { data: lead } = await supabase.from("leads").select("junk_at").eq("id", leadId).maybeSingle();
+    if (lead?.junk_at) await supabase.rpc("set_lead_junk", { p_lead: leadId, p_junk: false, p_reason: "other" });
+    await supabase.from("leads").update({ revisit_at: `${date}T11:00:00+05:30`, revisit_note: note || null }).eq("id", leadId);
+  }
+  revalidatePath(`/leads/${leadId}`);
+}

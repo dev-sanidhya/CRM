@@ -10,11 +10,16 @@ import { scriptLines } from "@/lib/queue";
 import { LeadCallActions } from "@/components/lead/LeadCallActions";
 import { HistoryList, type HistoryEntry } from "@/components/lead/HistoryList";
 import { AutoSubmitSelect } from "@/components/lead/AutoSubmitSelect";
-import { addNote, changeCategory, changeStage, completeReminder, reassignLead, setDeckSent, setLossReason, setPriceHeard, setReviewOutcome, setTeamSize } from "./actions";
+import { addNote, changeCategory, changeStage, completeReminder, reassignLead, setDeckSent, setJunk, setLossReason, setPriceHeard, setReviewOutcome, setRevisit, setTeamSize } from "./actions";
 import { AutoSubmitNumber } from "@/components/lead/AutoSubmitNumber";
 import { LOSS_REASONS, REVIEW_OUTCOMES } from "@/lib/outcomes";
 import { getCategories } from "@/lib/categories";
 import { VersionHistory, type Version } from "@/components/lead/VersionHistory";
+
+const JUNK_LABEL: Record<string, string> = {
+  wrong_number: "Wrong number", do_not_call: "Do not call", lost: "Lost, no reason to return", unreachable: "Never reachable",
+  bad_phone: "Invalid phone", duplicate: "Duplicate", not_a_fit: "Not a fit", other: "Other",
+};
 
 export default async function LeadDetailPage({
   params,
@@ -102,6 +107,23 @@ export default async function LeadDetailPage({
             : "Not called yet"}
           {lead.retry_at && !lead.closed_at && `. Back in the list ${formatWhen(lead.retry_at)}`}
         </p>
+        {lead.junk_at && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-lost/30 bg-lost-soft px-4 py-2.5 text-sm text-lost">
+            <span>
+              In junk since {formatWhen(lead.junk_at)}: {JUNK_LABEL[lead.junk_reason ?? "other"] ?? "Junk"}. Hidden from the lists, still counted in reports.
+            </span>
+            {isFounder && (
+              <form action={setJunk.bind(null, id, false)}>
+                <button type="submit" className="rounded-lg bg-surface px-3 py-1 text-xs font-medium text-ink hover:bg-sunken">Restore</button>
+              </form>
+            )}
+          </div>
+        )}
+        {lead.revisit_at && (
+          <div className="mt-3 rounded-xl border border-amber/30 bg-amber-soft px-4 py-2.5 text-sm text-amber">
+            Pitch again on {formatWhen(lead.revisit_at)}{lead.revisit_note ? `: ${lead.revisit_note}` : ""}
+          </div>
+        )}
       </header>
 
       <div className="mb-6">
@@ -246,6 +268,48 @@ export default async function LeadDetailPage({
               />
             )}
           </section>
+
+          {isFounder && (
+            <section className="space-y-3 rounded-2xl border border-line bg-surface p-4">
+              <form action={setRevisit.bind(null, id)} className="space-y-2">
+                <span className="block text-xs text-faint">Pitch again later</span>
+                <input
+                  type="date"
+                  name="revisit_date"
+                  defaultValue={lead.revisit_at ? new Date(lead.revisit_at).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }) : ""}
+                  className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink"
+                />
+                <input
+                  type="text"
+                  name="revisit_note"
+                  defaultValue={lead.revisit_note ?? ""}
+                  placeholder="Why, what to pitch then"
+                  className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-faint"
+                />
+                <div className="flex gap-2">
+                  <button type="submit" className="flex-1 rounded-xl bg-ink px-3 py-2 text-sm font-medium text-white">Save</button>
+                  {lead.revisit_at && (
+                    <button type="submit" name="clear" value="1" className="rounded-xl border border-line px-3 py-2 text-sm font-medium text-muted hover:border-ink">
+                      Clear
+                    </button>
+                  )}
+                </div>
+              </form>
+              {!lead.junk_at && (
+                <form action={setJunk.bind(null, id, true)} className="space-y-2 border-t border-line pt-3">
+                  <span className="block text-xs text-faint">Junk (hidden from lists, kept in reports)</span>
+                  <select name="junk_reason" defaultValue="other" className="w-full rounded-xl border border-line bg-surface px-3 py-2 text-sm text-ink">
+                    {Object.entries(JUNK_LABEL).map(([k, v]) => (
+                      <option key={k} value={k}>{v}</option>
+                    ))}
+                  </select>
+                  <button type="submit" className="w-full rounded-xl border border-line px-3 py-2 text-sm font-medium text-lost hover:border-lost">
+                    Move to junk
+                  </button>
+                </form>
+              )}
+            </section>
+          )}
 
           <section className="rounded-2xl border border-line bg-surface p-4">
             <h2 className="mb-2 text-sm font-semibold text-ink">Coming up</h2>
