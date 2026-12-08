@@ -80,7 +80,7 @@ async function answer({ chatId, name, role, text, leadId }) {
       if (l) lead = ` They are asking about the lead "${l.business_name}" (lead id ${leadId}), opened from its page in the CRM.`;
     }
     const out = await runAgent({
-      task: `Answer ${name}'s latest message. They are typing in the "Ask Jas" chat inside the CRM (not Telegram); your final text is shown there.${lead} Pictures and files you make are shown in the chat. This is a quick chat on a phone: keep the reply to at most 6 short lines (the answer or recommendation first, then only what is needed to act; a line they can say on the call if relevant). No section headings. Go longer only if they ask for detail.`,
+      task: `Answer ${name}'s latest message. They are typing in the "Ask Jas" chat inside the CRM (not Telegram); your final text is shown there.${lead} Pictures and files you make are shown in the chat.${role === 'caller' ? ' She is on calls: keep it short and practical.' : ''}`,
       chatId, speaker: name, role, kind: 'crm_chat',
     });
     const id = await save(chatId, 'assistant', `${out.text}${out.files.length ? `\n[Sent: ${out.files.map((f) => f.name).join(', ')}]` : ''}`);
