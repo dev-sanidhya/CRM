@@ -90,7 +90,7 @@ async function answer({ chatId, name, role, text, leadId }) {
     pending.delete(chatId);
   } catch (e) {
     console.error('crm chat failed', e);
-    pending.set(chatId, { since: Date.now(), error: 'Sorry, I hit a problem answering that. Please try again.' });
+    pending.set(chatId, { since: Date.now(), error: /authenticate|oauth|token revoked/i.test(String(e?.message || '')) ? 'Jas is offline: its Claude login has expired. The founders need to renew it.' : 'Sorry, I hit a problem answering that. Please try again.' });
   }
 }
 

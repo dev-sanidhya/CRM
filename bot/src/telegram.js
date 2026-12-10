@@ -295,7 +295,10 @@ export async function handleUpdate(update) {
   } catch (e) {
     stop();
     console.error('agent error', e);
-    await send(chat.id, `Sorry Sir, I hit a problem reading the CRM. Please ask again in a moment.`, inGroup ? msg.message_id : null);
+    const authFail = /authenticate|oauth|token revoked|401/i.test(String(e?.message || ''));
+    await send(chat.id, authFail
+      ? 'Sorry Sir, my Claude login has expired, so I cannot think right now. The CRM is fine. A founder needs to give me a new Claude token.'
+      : 'Sorry Sir, something went wrong while I was answering. Please ask again in a moment.', inGroup ? msg.message_id : null);
   } finally {
     busy.set(chat.id, false);
   }
