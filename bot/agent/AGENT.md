@@ -141,6 +141,7 @@ The database stores UTC (timestamptz). Always convert: `(col at time zone 'Asia/
 - Spoke: callback (asked to be called back at a time), interested (follow-up set), details_sent (deck / details sent, follow-up set), demo_booked (= review booked; review time in next_at)
 - connected = legacy "spoke" from before outcomes existed
 - A "conversation" = answered = true.
+- activities.rebook = true on a demo_booked call means an already booked review was moved to a new time (a reschedule), NOT a new booking. Reviews booked = demo_booked calls with rebook = false. Always count bookings that way, and mention reschedules separately ("2 reviews booked, 1 moved"). day_overview already splits them (demos vs reviews_moved, and the kind field in demos_booked_that_day).
 
 ## reminders (follow-ups, callbacks, demos)
 - lead_id, assigned_to, due_at, note, status ('pending' | 'done' | 'snoozed'), completed_at, resolution_note

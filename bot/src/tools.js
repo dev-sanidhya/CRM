@@ -25,7 +25,8 @@ async function overview(day) {
       select ist_day, count(*) dials, count(*) filter (where is_first_attempt) new_dials,
              count(*) filter (where answered) conversations,
              count(*) filter (where outcome = 'details_sent') decks,
-             count(*) filter (where outcome = 'demo_booked') demos,
+             count(*) filter (where outcome = 'demo_booked' and not rebook) demos,
+             count(*) filter (where outcome = 'demo_booked' and rebook) reviews_moved,
              count(*) filter (where outcome in ('not_interested','dnc')) lost,
              count(*) filter (where outcome = 'wrong_number') wrong_numbers
       from calls group by ist_day
@@ -36,7 +37,7 @@ async function overview(day) {
       (select json_build_object('days_with_calls', count(*), 'avg_dials', round(avg(dials), 1), 'avg_conversations', round(avg(conversations), 1))
          from per_day where ist_day between (select day from d) - 7 and (select day from d) - 1) as last_7_days,
       (select json_agg(json_build_object('list', category, 'dials', n, 'conversations', c, 'decks', k, 'demos', m))
-         from (select category, count(*) n, count(*) filter (where answered) c, count(*) filter (where outcome='details_sent') k, count(*) filter (where outcome='demo_booked') m
+         from (select category, count(*) n, count(*) filter (where answered) c, count(*) filter (where outcome='details_sent') k, count(*) filter (where outcome='demo_booked' and not rebook) m
                from calls where ist_day = (select day from d) group by category) x) as by_list,
       (select count(*) from activities a
          where a.type = 'call' and a.created_at >= date_trunc('week', (select day from d)::timestamp) at time zone 'Asia/Kolkata'
@@ -44,7 +45,8 @@ async function overview(day) {
       (select string_agg(distinct p.name, ', ') from calls c join profiles p on p.id = c.actor where c.ist_day = (select day from d)) as callers
   `;
   const demosBooked = await sql`
-    select l.business_name, l.city, l.category, a.next_at at time zone 'Asia/Kolkata' as demo_at_ist, a.summary
+    select l.business_name, l.city, l.category, a.next_at at time zone 'Asia/Kolkata' as demo_at_ist, a.summary,
+           case when a.rebook then 'moved (reschedule, not a new booking)' else 'new booking' end as kind
     from activities a join leads l on l.id = a.lead_id
     where a.type = 'call' and a.outcome = 'demo_booked' and (a.created_at at time zone 'Asia/Kolkata')::date = ${day}::date
     order by a.created_at`;
