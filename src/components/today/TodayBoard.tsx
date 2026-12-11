@@ -260,6 +260,7 @@ export function TodayBoard({
       const createdAt = new Date().toISOString();
       const meta = OUTCOME_META[input.outcome];
       const removedIndex = rows.findIndex((r) => r.id === lead.id);
+      const rescheduling = removedIndex >= 0 && ["meeting_booked", "proposal_sent"].includes(rows[removedIndex].stage);
       const removed = removedIndex >= 0 ? rows[removedIndex] : null;
 
       // 1. The screen updates in the same frame as the tap.
@@ -272,7 +273,8 @@ export function TodayBoard({
         {
           id: tempId,
           lead_id: lead.id,
-          outcome: input.outcome,
+          // Logging "Review booked" again on a lead that already has a review is a reschedule.
+          outcome: input.outcome === "demo_booked" && rescheduling ? "demo_moved" : input.outcome,
           summary: input.note || meta.label,
           created_at: createdAt,
           next_at: input.nextAt?.toISOString() ?? null,
@@ -290,7 +292,7 @@ export function TodayBoard({
         week_dials: s.week_dials + 1,
         new_dials: s.new_dials + (lead.attempt_count === 0 ? 1 : 0),
         connected: s.connected + (isConnected(input.outcome) ? 1 : 0),
-        demos: s.demos + (input.outcome === "demo_booked" ? 1 : 0),
+        demos: s.demos + (input.outcome === "demo_booked" && !rescheduling ? 1 : 0),
         follow_ups_done: s.follow_ups_done + (removed?.section === "due" || removed?.section === "deck" ? 1 : 0),
         decks: (s.decks ?? 0) + (input.outcome === "details_sent" ? 1 : 0),
         week_decks: (s.week_decks ?? 0) + (input.outcome === "details_sent" ? 1 : 0),

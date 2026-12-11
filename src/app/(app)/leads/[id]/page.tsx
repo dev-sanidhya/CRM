@@ -38,7 +38,7 @@ export default async function LeadDetailPage({
     supabase.from("leads").select("*").eq("id", id).maybeSingle(),
     supabase
       .from("activities")
-      .select("id, type, outcome, summary, created_at, next_at, source, to_stage, requested_by, profiles:actor(name)")
+      .select("id, type, outcome, rebook, summary, created_at, next_at, source, to_stage, requested_by, profiles:actor(name)")
       .eq("lead_id", id)
       .order("created_at", { ascending: false })
       .limit(100),
@@ -60,7 +60,7 @@ export default async function LeadDetailPage({
   const history: HistoryEntry[] = (activities ?? []).map((a) => ({
     id: a.id,
     type: a.type,
-    outcome: a.outcome,
+    outcome: a.rebook ? "demo_moved" : a.outcome,
     summary:
       a.type === "status_change" && a.to_stage
         ? `Stage set to ${STAGE_LABELS[a.to_stage as Stage] ?? a.to_stage}`

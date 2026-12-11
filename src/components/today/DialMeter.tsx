@@ -9,7 +9,7 @@ const DAY_START = 10 * 60; // 10:00 IST
 const DAY_END = 19 * 60; // 19:00 IST
 
 function tickClass(o: CalledRow["outcome"]) {
-  if (o === "demo_booked") return "bg-demo";
+  if (o === "demo_booked" || o === "demo_moved") return "bg-demo";
   if (o === "details_sent") return "bg-deck";
   if (!o) return "bg-line-strong";
   if (o === "connected") return "bg-call";

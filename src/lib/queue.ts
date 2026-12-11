@@ -30,7 +30,7 @@ export type QueueRow = {
 export type CalledRow = {
   id: string;
   lead_id: string;
-  outcome: Outcome | "connected" | null;
+  outcome: Outcome | "connected" | "demo_moved" | null;
   summary: string;
   created_at: string;
   next_at: string | null;

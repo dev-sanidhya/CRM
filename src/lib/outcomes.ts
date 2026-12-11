@@ -53,6 +53,7 @@ export function isConnected(o: Outcome | null | undefined): boolean {
 export function outcomeLabel(o: string | null | undefined): string {
   if (!o) return "";
   if (o === "connected") return "Spoke";
+  if (o === "demo_moved") return "Review moved"; // a booked review moved to a new time, not a new booking
   return OUTCOME_META[o as Outcome]?.label ?? o.replace(/_/g, " ");
 }
 
@@ -81,6 +82,7 @@ export const TONE_CLASSES: Record<string, { solid: string; soft: string; text: s
 
 export function outcomeTone(o: string | null | undefined) {
   if (o === "connected") return TONE_CLASSES.call;
+  if (o === "demo_moved") return TONE_CLASSES.demo;
   const meta = o ? OUTCOME_META[o as Outcome] : null;
   return TONE_CLASSES[meta?.tone ?? "ink"];
 }
